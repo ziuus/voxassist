@@ -1,104 +1,89 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { getSupabase } from '@/lib/supabase';
+import { NextRequest, NextResponse } from "next/server";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
+import { getSupabase } from "@/lib/supabase";
+import {
+  getAllTemplates,
+  createTemplate,
+} from "@/lib/templateStorage";
 
-function getClient() {
-  const supabase = getSupabase();
-  if (!supabase) {
-    throw new Error('Supabase not configured');
+async function getUserId(): Promise<string | null> {
+  try {
+    const session = await getServerSession(authOptions);
+    if ((session?.user as any)?.id) {
+      return (session?.user as any).id;
+    }
+  } catch {
+    // NextAuth session resolution failed or not configured
   }
-  return supabase as NonNullable<ReturnType<typeof getSupabase>>;
+
+  try {
+    const supabase = getSupabase();
+    if (supabase) {
+      const { data } = await supabase.auth.getSession();
+      if (data?.session?.user?.id) {
+        return data.session.user.id;
+      }
+    }
+  } catch {
+    // Supabase auth not configured
+  }
+
+  return null;
 }
 
-// GET: List all templates (optionally filter by user)
+// GET: List all templates (supports ?default=true)
 export async function GET(req: NextRequest) {
   try {
-    const supabase = getClient();
-    const { data: { session } } = await supabase.auth.getSession();
-    const userId = session?.user.id;
-
+    const userId = await getUserId();
     const url = new URL(req.url);
-    const onlyDefault = url.searchParams.get('default') === 'true';
+    const onlyDefault = url.searchParams.get("default") === "true";
 
-    let query = supabase.from('report_templates').select('*');
-    
-    if (onlyDefault) {
-      query = query.eq('is_default', true);
-    } else if (userId) {
-      // Supabase RLS handles the OR [own templates, global defaults] automatically
-    } else {
-      // Not logged in, only global defaults
-      query = query.is('user_id', null).eq('is_default', true);
-    }
-
-    const { data: templates, error } = await query.order('created_at', { ascending: false });
-
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-
-    return NextResponse.json(templates.map(mapSupabaseTemplate));
-  } catch {
-    // Supabase not available (demo mode / no config)
-    return NextResponse.json([]);
+    const templates = await getAllTemplates({ userId, onlyDefault });
+    return NextResponse.json(templates);
+  } catch (error: any) {
+    console.error("[GET /api/report-templates] Error:", error);
+    return NextResponse.json(
+      { error: error?.message || "Failed to fetch report templates" },
+      { status: 500 }
+    );
   }
 }
 
 // POST: Create a new template
 export async function POST(req: NextRequest) {
   try {
-    const supabase = getClient();
-    const { data: { session } } = await supabase.auth.getSession();
-    const userId = session?.user.id;
-
-    if (!userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
+    const userId = await getUserId();
     const body = await req.json();
     const { name, fields, isDefault } = body;
-    
-    if (!name || !fields || !Array.isArray(fields)) {
-      return NextResponse.json({ error: 'Invalid input' }, { status: 400 });
+
+    if (!name || typeof name !== "string" || !name.trim()) {
+      return NextResponse.json(
+        { error: "Template name is required" },
+        { status: 400 }
+      );
     }
 
-    // If setting as default, unset other defaults for this user
-    if (isDefault) {
-      await supabase
-        .from('report_templates')
-        .update({ is_default: false })
-        .eq('user_id', userId)
-        .eq('is_default', true);
+    if (!fields || !Array.isArray(fields) || fields.length === 0) {
+      return NextResponse.json(
+        { error: "Template must contain at least one field" },
+        { status: 400 }
+      );
     }
 
-    const { data: template, error } = await supabase
-      .from('report_templates')
-      .insert({
-        user_id: userId,
-        name,
-        fields,
-        is_default: !!isDefault,
-      })
-      .select()
-      .single();
+    const template = await createTemplate({
+      name,
+      fields,
+      isDefault: !!isDefault,
+      userId,
+    });
 
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-
-    return NextResponse.json(mapSupabaseTemplate(template));
-  } catch {
-    return NextResponse.json({ error: 'Database not available' }, { status: 503 });
+    return NextResponse.json(template, { status: 201 });
+  } catch (error: any) {
+    console.error("[POST /api/report-templates] Error:", error);
+    return NextResponse.json(
+      { error: error?.message || "Failed to create template" },
+      { status: 400 }
+    );
   }
-}
-
-function mapSupabaseTemplate(raw: any) {
-  return {
-    id: raw.id,
-    name: raw.name,
-    fields: raw.fields,
-    isDefault: raw.is_default,
-    userId: raw.user_id,
-    createdAt: raw.created_at,
-    updatedAt: raw.updated_at,
-  };
 }

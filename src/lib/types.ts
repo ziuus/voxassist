@@ -52,3 +52,21 @@ export type CreateRecordingInput = Pick<
   Recording,
   "title" | "patientName" | "doctorName" | "date"
 >;
+
+export interface ReportTemplate {
+  id: string;
+  userId?: string | null;
+  name: string;
+  fields: string[];
+  isDefault: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type CreateReportTemplateInput = {
+  name: string;
+  fields: string[];
+  isDefault?: boolean;
+  userId?: string | null;
+};
+

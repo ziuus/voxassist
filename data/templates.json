@@ -1,0 +1,70 @@
+[
+  {
+    "id": "tpl_standard_consultation",
+    "userId": null,
+    "name": "Standard Clinical Consultation",
+    "fields": [
+      "chiefComplaint",
+      "symptoms",
+      "medicalHistory",
+      "examination",
+      "assessment",
+      "diagnosis",
+      "treatmentPlan",
+      "medications",
+      "followUp"
+    ],
+    "isDefault": true,
+    "createdAt": "2025-01-01T00:00:00.000Z",
+    "updatedAt": "2025-01-01T00:00:00.000Z"
+  },
+  {
+    "id": "tpl_soap_note",
+    "userId": null,
+    "name": "SOAP Progress Note",
+    "fields": [
+      "subjective",
+      "objective",
+      "assessment",
+      "plan",
+      "billingCodes"
+    ],
+    "isDefault": false,
+    "createdAt": "2025-01-01T00:00:00.000Z",
+    "updatedAt": "2025-01-01T00:00:00.000Z"
+  },
+  {
+    "id": "tpl_cardiology",
+    "userId": null,
+    "name": "Cardiology Assessment",
+    "fields": [
+      "chiefComplaint",
+      "cardiovascularExamination",
+      "ecgFindings",
+      "vitalSigns",
+      "assessment",
+      "diagnosis",
+      "treatmentPlan",
+      "medications",
+      "followUp"
+    ],
+    "isDefault": false,
+    "createdAt": "2025-01-01T00:00:00.000Z",
+    "updatedAt": "2025-01-01T00:00:00.000Z"
+  },
+  {
+    "id": "tpl_emergency_triage",
+    "userId": null,
+    "name": "Emergency Triage & Acute Care",
+    "fields": [
+      "triageCategory",
+      "primarySurvey",
+      "vitalSigns",
+      "acuteIntervention",
+      "disposition"
+    ],
+    "isDefault": false,
+    "createdAt": "2025-01-01T00:00:00.000Z",
+    "updatedAt": "2025-01-01T00:00:00.000Z"
+  }
+]

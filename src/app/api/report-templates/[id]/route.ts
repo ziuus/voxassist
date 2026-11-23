@@ -1,98 +1,116 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { getSupabase } from '@/lib/supabase';
+import { NextRequest, NextResponse } from "next/server";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
+import { getSupabase } from "@/lib/supabase";
+import {
+  getTemplateById,
+  updateTemplate,
+  deleteTemplate,
+} from "@/lib/templateStorage";
 
-function getClient() {
-  const supabase = getSupabase();
-  if (!supabase) {
-    throw new Error('Supabase not configured');
+async function getUserId(): Promise<string | null> {
+  try {
+    const session = await getServerSession(authOptions);
+    if ((session?.user as any)?.id) {
+      return (session?.user as any).id;
+    }
+  } catch {
+    // NextAuth session resolution failed or not configured
   }
-  return supabase as NonNullable<ReturnType<typeof getSupabase>>;
+
+  try {
+    const supabase = getSupabase();
+    if (supabase) {
+      const { data } = await supabase.auth.getSession();
+      if (data?.session?.user?.id) {
+        return data.session.user.id;
+      }
+    }
+  } catch {
+    // Supabase auth not configured
+  }
+
+  return null;
+}
+
+type RouteContext = {
+  params: Promise<{ id: string }>;
+};
+
+// GET: Retrieve a specific template
+export async function GET(req: NextRequest, context: RouteContext) {
+  try {
+    const { id } = await context.params;
+    const template = await getTemplateById(id);
+
+    if (!template) {
+      return NextResponse.json({ error: "Template not found" }, { status: 404 });
+    }
+
+    return NextResponse.json(template);
+  } catch (error: any) {
+    return NextResponse.json(
+      { error: error?.message || "Failed to retrieve template" },
+      { status: 500 }
+    );
+  }
 }
 
 // PATCH: Update a template
-export async function PATCH(req: NextRequest, context: any) {
+export async function PATCH(req: NextRequest, context: RouteContext) {
   try {
-    const supabase = getClient();
-    const { data: { session } } = await supabase.auth.getSession();
-    const userId = session?.user.id;
-
-    if (!userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const { id } = context.params;
+    const { id } = await context.params;
+    const userId = await getUserId();
     const body = await req.json();
     const { name, fields, isDefault } = body;
 
-    // If setting as default, unset other defaults for this user
-    if (isDefault) {
-      await supabase
-        .from('report_templates')
-        .update({ is_default: false })
-        .eq('user_id', userId)
-        .eq('is_default', true)
-        .neq('id', id);
-    }
-
-    const { data: template, error } = await supabase
-      .from('report_templates')
-      .update({ 
-        name, 
+    const updated = await updateTemplate(
+      id,
+      {
+        name,
         fields,
-        is_default: isDefault !== undefined ? !!isDefault : undefined
-      })
-      .eq('id', id)
-      .eq('user_id', userId)
-      .select()
-      .single();
+        isDefault,
+      },
+      userId
+    );
 
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+    if (!updated) {
+      return NextResponse.json(
+        { error: "Template not found or update failed" },
+        { status: 404 }
+      );
     }
 
-    return NextResponse.json(mapSupabaseTemplate(template));
-  } catch {
-    return NextResponse.json({ error: 'Database not available' }, { status: 503 });
+    return NextResponse.json(updated);
+  } catch (error: any) {
+    console.error("[PATCH /api/report-templates/[id]] Error:", error);
+    return NextResponse.json(
+      { error: error?.message || "Failed to update template" },
+      { status: 400 }
+    );
   }
 }
 
 // DELETE: Delete a template
-export async function DELETE(req: NextRequest, context: any) {
+export async function DELETE(req: NextRequest, context: RouteContext) {
   try {
-    const supabase = getClient();
-    const { data: { session } } = await supabase.auth.getSession();
-    const userId = session?.user.id;
+    const { id } = await context.params;
+    const userId = await getUserId();
 
-    if (!userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const success = await deleteTemplate(id, userId);
+    if (!success) {
+      return NextResponse.json(
+        { error: "Template not found or could not be deleted" },
+        { status: 404 }
+      );
     }
 
-    const { id } = context.params;
-
-    const { error } = await supabase
-      .from('report_templates')
-      .delete()
-      .eq('id', id)
-      .eq('user_id', userId);
-
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-
-    return NextResponse.json({ success: true });
-  } catch {
-    return NextResponse.json({ error: 'Database not available' }, { status: 503 });
+    return NextResponse.json({ success: true, id });
+  } catch (error: any) {
+    console.error("[DELETE /api/report-templates/[id]] Error:", error);
+    return NextResponse.json(
+      { error: error?.message || "Failed to delete template" },
+      { status: 400 }
+    );
   }
-}
-
-function mapSupabaseTemplate(raw: any) {
-  return {
-    id: raw.id,
-    name: raw.name,
-    fields: raw.fields,
-    isDefault: raw.is_default,
-    userId: raw.user_id,
-    createdAt: raw.created_at,
-    updatedAt: raw.updated_at,
-  };
 }
