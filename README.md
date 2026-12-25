@@ -23,7 +23,7 @@ Chat, report templates, live-token/live-chunk, events, transcription, retry and 
 
 ## Experimental backend setup
 
-The Supabase schema is in `supabase_voxassist_schema.sql`. Configuration alone does not make this a secure deployment. Do not connect a real clinic database or upload real patient data. Test using isolated fictional fixtures only.
+The Supabase schema is in `supabase_voxassist_schema.sql`. New audio objects use `recordings/<owner-uuid>/<record-uuid>/<record-uuid>.<ext>`. Normal local storage likewise nests by owner and record. Legacy record-only keys are refused, including if a new owner reuses an old record ID. The separate `supabase_recording_audio_namespace.sql` migration proposes a NOT VALID check for existing installations (new/updated rows must match the namespace); it has not been applied or executed against PostgreSQL. Existing audio requires a separately reviewed migration with verified owner and object provenance; never relabel or copy old files automatically. Configuration alone does not make this a secure deployment. Do not connect a real clinic database or upload real patient data. Test using isolated fictional fixtures only.
 
 ## Experimental provider configuration
 
@@ -35,7 +35,8 @@ Google lists `gemini-2.0-flash` as shut down June 1, 2026, and recommends `gemin
 
 - migrate the browser login to verified Supabase Auth, or implement an independently reviewed identity linkage;
 - verify ownership and authorization using an isolated test database with actual RLS policies and audit the signed audio lifecycle; implement secure event, queued-job, chat, report-template and provider-token authorization before enabling these features;
-- validate inputs, limit uploads, provider use and rate limits; preserve complete deletion guarantees and audit history;
+- validate actual audio content and bound uploads, provider use and rate limits; preserve complete deletion guarantees and audit history; test object-store policy and signed URL access independently;
+- replace default PWA runtime caching for API, account pages and cross-origin requests with a reviewed non-sensitive-only policy, purge prior private caches, and verify offline behavior;
 - implement consent, audited data handling, retention/deletion, provider privacy controls, and independent security/compliance review.
 
 Feedback on non-sensitive administrative workflows is welcome through GitHub issues. Never include real patient information, recordings, credentials, or private data.
