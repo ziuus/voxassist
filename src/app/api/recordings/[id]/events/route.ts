@@ -1,4 +1,4 @@
-import { withStorageResponse } from "@/lib/storageResponse";
+import { withRecordingAccess } from "@/lib/recordingAccess";
 import { NextRequest, NextResponse } from "next/server";
 import { getRecordingById } from "@/lib/storage";
 
@@ -105,4 +105,4 @@ async function handleGET(
   });
 }
 
-export const GET = withStorageResponse(handleGET);
+export const GET = withRecordingAccess(handleGET, "demo-only");

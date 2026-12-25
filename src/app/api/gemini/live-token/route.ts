@@ -1,15 +1,16 @@
-import { NextResponse } from "next/server";
+import { withRecordingAccess } from "@/lib/recordingAccess";
+import { NextRequest, NextResponse } from "next/server";
 import { getRuntimeConfig } from "@/lib/env";
 
 export const runtime = "nodejs";
 
 const MODEL_ID = "models/gemini-3.5-transcribe-live";
 
-export async function POST() {
+async function handlePOST(_request: NextRequest) {
   const config = getRuntimeConfig();
   const apiKey = config.googleApiKey;
 
-  if (!apiKey) {
+  if (config.demoMode || !apiKey) {
     if (config.demoMode) {
       return NextResponse.json({
         demo: true,
@@ -76,3 +77,5 @@ export async function POST() {
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
+
+export const POST = withRecordingAccess(handlePOST, "demo-only");

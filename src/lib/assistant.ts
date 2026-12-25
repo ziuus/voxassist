@@ -234,7 +234,7 @@ export async function executeChatTurn(messages: { role: string; content: string 
   }));
 
   // Step 2: Try LLM Synthesis if configured
-  if (config.googleApiKey) {
+  if (!config.demoMode && config.googleApiKey) {
     try {
       const client = getGoogleClient();
       const model = client.getGenerativeModel({ model: "gemini-2.0-flash" });
@@ -272,7 +272,7 @@ Clinical Response:`;
     } catch (geminiError: any) {
       console.warn("[executeChatTurn] Gemini API failed, falling back to local synthesis:", geminiError?.message || geminiError);
     }
-  } else if (config.openaiApiKey) {
+  } else if (!config.demoMode && config.openaiApiKey) {
     try {
       const client = getOpenAIClient();
       const contextText = recordings.map((r) => `

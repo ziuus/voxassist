@@ -1,12 +1,14 @@
+import { withRecordingAccess } from "@/lib/recordingAccess";
 import { NextRequest, NextResponse } from "next/server";
 import { getRuntimeConfig } from "@/lib/env";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 
 export const runtime = "nodejs";
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const config = getRuntimeConfig();
   const apiKey = config.googleApiKey;
+  if (config.demoMode) return NextResponse.json({ error: "External audio processing is disabled in synthetic demo mode." }, { status: 503 });
 
   if (!apiKey) {
     return NextResponse.json(
@@ -77,3 +79,5 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
+
+export const POST = withRecordingAccess(handlePOST, "demo-only");

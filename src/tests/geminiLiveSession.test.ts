@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { NextRequest } from "next/server";
 import { POST as liveTokenRoute } from "../app/api/gemini/live-token/route";
 
 describe("Gemini Live Session & Token Management", () => {
@@ -10,7 +11,7 @@ describe("Gemini Live Session & Token Management", () => {
     delete process.env.GOOGLE_API_KEY;
     delete process.env.GEMINI_API_KEY;
 
-    const res = await liveTokenRoute();
+    const res = await liveTokenRoute(new NextRequest("http://localhost/api/gemini/live-token", { method: "POST" }));
     assert.equal(res.status, 200);
 
     const body = await res.json();
@@ -18,21 +19,21 @@ describe("Gemini Live Session & Token Management", () => {
     assert.equal(body.model, "gemini-3.5-transcribe-live");
   });
 
-  it("returns 400 error when not in demo mode and no key is configured", async () => {
+  it("denies anonymous non-demo live-token access before provider use", async () => {
     process.env.NEXT_PUBLIC_DEMO_MODE = "false";
     delete process.env.GOOGLE_API_KEY;
     delete process.env.GEMINI_API_KEY;
 
-    const res = await liveTokenRoute();
-    assert.equal(res.status, 400);
+    const res = await liveTokenRoute(new NextRequest("http://localhost/api/gemini/live-token", { method: "POST" }));
+    assert.equal(res.status, 401);
 
     const body = await res.json();
-    assert.ok(body.error.includes("Google API key is not configured"));
+    assert.ok(body.error.includes("Authentication required"));
   });
 
   it("never exposes the API key in client responses", async () => {
     process.env.NEXT_PUBLIC_DEMO_MODE = "true";
-    const res = await liveTokenRoute();
+    const res = await liveTokenRoute(new NextRequest("http://localhost/api/gemini/live-token", { method: "POST" }));
     const body = await res.json();
     const bodyStr = JSON.stringify(body);
 

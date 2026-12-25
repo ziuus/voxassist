@@ -15,6 +15,12 @@ The repository contains experimental recording, file-upload, transcription, repo
 
 Only fictional examples are appropriate. Demo records, templates, and local uploads are isolated under `data/demo/`, gitignored, and not automatically imported from legacy files. The first demo recording-store access initializes a labeled fictional staff scheduling note; deleting all records leaves the store empty. Outside explicit demo mode, missing recordings/template backend configuration produces an unavailable response rather than silently reading or writing local demo data. Setting `PROD=true` or running with `NODE_ENV=production` disables demo mode even when the demo flag is supplied. Never deploy or share a demo with sensitive data.
 
+## Experimental authenticated recording API
+
+Normal-mode recording list/read/create/text-edit/delete/audio requests require a verified **Supabase Auth bearer token**. The server validates it through the Auth service, checks the authenticated UUID, uses a request-scoped public/anon-key client with that token, and explicitly filters rows by owner. It rejects secret/service-role keys, untrusted owner changes, and mismatched audio keys. The Google/NextAuth login currently uses a MongoDB identity, not a verified linked Supabase UUID; therefore it is **not** accepted as recording access and the normal dashboard is disabled pending migration. Do not use real data to test this interface.
+
+Chat, report templates, live-token/live-chunk, events, transcription, retry and report generation are closed to normal-mode requests until their separate authorization, provider, and worker lifecycle design is verified. Synthetic local demo keeps fictional CRUD and deterministic chat; external transcription/report/retry processing is disabled. The two-user integration tests run the real route handlers and SDK against a mocked Auth/PostgREST transport, not a real Supabase deployment or a proof of deployed RLS.
+
 ## Experimental backend setup
 
 The Supabase schema is in `supabase_voxassist_schema.sql`. Configuration alone does not make this a secure deployment. Do not connect a real clinic database or upload real patient data. Test using isolated fictional fixtures only.
@@ -23,9 +29,9 @@ The Supabase schema is in `supabase_voxassist_schema.sql`. Configuration alone d
 
 `pnpm test` runs the repository's unit/regression tests without external provider calls. Live integration tests are explicitly opt-in and may incur costs; they were not used to validate this prototype. Further work is required before any real-world release:
 
-- authenticate and authorize every recording, audio, report, events, retry, chat, and live-token endpoint;
-- enforce request-scoped user ownership in persistence and prevent client mutation of owner/storage keys;
-- verify anonymous and cross-user denial with separate synthetic users, including queued jobs and signed audio URLs;
+- migrate the browser login to verified Supabase Auth, or implement an independently reviewed identity linkage;
+- verify ownership and authorization using an isolated test database with actual RLS policies and audit the signed audio lifecycle; implement secure event, queued-job, chat, report-template and provider-token authorization before enabling these features;
+- validate inputs, limit uploads, provider use and rate limits; preserve complete deletion guarantees and audit history;
 - implement consent, audited data handling, retention/deletion, provider privacy controls, and independent security/compliance review.
 
 Feedback on non-sensitive administrative workflows is welcome through GitHub issues. Never include real patient information, recordings, credentials, or private data.

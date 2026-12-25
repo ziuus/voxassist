@@ -1,5 +1,5 @@
 import { Recording } from "./types";
-import { getSupabase } from "./supabase";
+import { requireRecordingActor } from "./recordingAccess";
 import { getRuntimeConfig } from "./env";
 import * as local from "./localStorage";
 import { StorageUnavailableError } from "./storageSafety";
@@ -8,46 +8,37 @@ function useLocal(): boolean {
   return getRuntimeConfig().demoMode;
 }
 
-function requireBackend() {
-  let supabase;
-  try {
-    supabase = getSupabase();
-  } catch {
-    throw new StorageUnavailableError();
-  }
-  if (!supabase) throw new StorageUnavailableError();
-  return supabase;
-}
-
 export function assertRecordingStorageAvailable(): void {
-  if (!useLocal()) requireBackend();
+  if (!useLocal()) requireRecordingActor();
 }
 
 export async function getAllRecordings(): Promise<Recording[]> {
   if (useLocal()) return local.getAllRecordings();
 
-  const supabase = requireBackend();
+  const { client: supabase, id: owner } = requireRecordingActor();
 
   const { data, error } = await supabase
     .from('recordings')
     .select('*')
+    .eq('user_id', owner)
     .order('created_at', { ascending: false });
 
   if (error) {
     throw new StorageUnavailableError();
   }
 
-  return (data || []).map(mapSupabaseRecording);
+  return (data || []).filter((row) => row.user_id === owner).map(mapSupabaseRecording);
 }
 
 export async function getRecordingById(id: string): Promise<Recording | null> {
   if (useLocal()) return local.getRecordingById(id);
 
-  const supabase = requireBackend();
+  const { client: supabase, id: owner } = requireRecordingActor();
 
   const { data, error } = await supabase
     .from('recordings')
     .select('*')
+    .eq('user_id', owner)
     .eq('external_id', id)
     .maybeSingle();
 
@@ -55,7 +46,7 @@ export async function getRecordingById(id: string): Promise<Recording | null> {
     throw new StorageUnavailableError();
   }
 
-  return data ? mapSupabaseRecording(data) : null;
+  return data && data.user_id === owner ? mapSupabaseRecording(data) : null;
 }
 
 export async function searchRecordings(params: {
@@ -66,9 +57,9 @@ export async function searchRecordings(params: {
 }): Promise<Recording[]> {
   if (useLocal()) return local.searchRecordings(params);
 
-  const supabase = requireBackend();
+  const { client: supabase, id: owner } = requireRecordingActor();
 
-  let query = supabase.from('recordings').select('*');
+  let query = supabase.from('recordings').select('*').eq('user_id', owner);
 
   if (params.patientName) {
     query = query.ilike('patient_name', `%${params.patientName}%`);
@@ -88,19 +79,17 @@ export async function searchRecordings(params: {
     throw new StorageUnavailableError();
   }
 
-  return (data || []).map(mapSupabaseRecording);
+  return (data || []).filter((row) => row.user_id === owner).map(mapSupabaseRecording);
 }
 
-export async function saveRecording(recording: Recording): Promise<void> {
+export async function saveRecording(recording: Recording, create = false): Promise<void> {
   if (useLocal()) {
     await local.updateRecording(recording.id, recording);
     return;
   }
 
-  const supabase = requireBackend();
+  const { client: supabase, id: owner } = requireRecordingActor();
 
-  const { data: { session } } = await supabase.auth.getSession();
-  
   const payload = {
     external_id: recording.id,
     title: recording.title,
@@ -117,30 +106,34 @@ export async function saveRecording(recording: Recording): Promise<void> {
     report: recording.report as any,
     error_message: recording.errorMessage,
     updated_at: new Date().toISOString(),
-    user_id: recording.userId || session?.user.id
+    user_id: owner
   };
 
-  const { error } = await supabase
-    .from('recordings')
-    .upsert(payload, { onConflict: 'external_id' });
-
-  if (error) {
-    throw new StorageUnavailableError();
+  if (create) {
+    const { error } = await supabase.from("recordings").insert(payload);
+    if (error) throw new StorageUnavailableError();
+  } else {
+    const { data, error } = await supabase.from("recordings").update(payload)
+      .eq("external_id", recording.id).eq("user_id", owner).select("external_id");
+    if (error || data?.length !== 1) throw new StorageUnavailableError();
   }
+
 }
 
 export async function deleteRecording(id: string): Promise<boolean> {
   if (useLocal()) return local.deleteRecording(id);
 
-  const supabase = requireBackend();
+  const { client: supabase, id: owner } = requireRecordingActor();
 
-  const { error } = await supabase
+  const { error, data } = await supabase
     .from('recordings')
     .delete()
-    .eq('external_id', id);
+    .eq('external_id', id)
+    .eq('user_id', owner)
+    .select('external_id');
 
   if (error) throw new StorageUnavailableError();
-  return true;
+  return data?.length === 1;
 }
 
 function mapSupabaseRecording(raw: any): Recording {
