@@ -3,6 +3,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
 import { getAllRecordings, assertRecordingStorageAvailable, saveRecording } from "@/lib/storage";
 import { Recording } from "@/lib/types";
+import { readRecordingUpload } from "@/lib/recordingUploadRequest";
+import { UploadValidationError } from "@/lib/audioUpload";
+import { RecordingInsertRejectedError } from "@/lib/storageSafety";
 import { getAudioPlaybackUrl, saveAudioFile, isRecordingAudioKey } from "@/lib/audioStorage";
 
 export const runtime = "nodejs";
@@ -30,33 +33,41 @@ async function handleGET(_request: NextRequest) {
 
 async function handlePOST(request: NextRequest) {
   assertRecordingStorageAvailable();
-  const formData = await request.formData();
-
-  const title = (formData.get("title") as string) ?? "Untitled Recording";
-  const patientName = (formData.get("patientName") as string) || undefined;
-  const doctorName = (formData.get("doctorName") as string) || undefined;
-  const transcript = ((formData.get("transcript") as string) || "").trim();
-  const audioFile = formData.get("audio") as File | null;
+  let input;
+  try {
+    input = await readRecordingUpload(request);
+  } catch (error) {
+    if (error instanceof UploadValidationError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    throw error;
+  }
+  const { title, patientName, doctorName, medicalSpecialty, transcript, audio: audioFile } = input;
 
   const id = uuidv4();
   const now = new Date().toISOString();
 
-  let audioFileName: string | undefined;
-  let audioStorageKey: string | undefined;
-  let audioMimeType: string | undefined;
-
-  if (audioFile && audioFile.size > 0) {
-    const stored = await saveAudioFile(id, audioFile);
-    audioFileName = stored.audioFileName;
-    audioStorageKey = stored.audioStorageKey;
-    audioMimeType = stored.audioMimeType;
+  let stored: Awaited<ReturnType<typeof saveAudioFile>> | undefined;
+  if (audioFile) {
+    try {
+      stored = await saveAudioFile(id, audioFile);
+    } catch (error) {
+      if (error instanceof UploadValidationError) {
+        return NextResponse.json({ error: error.message }, { status: error.status });
+      }
+      throw error;
+    }
   }
+  const audioFileName = stored?.audioFileName;
+  const audioStorageKey = stored?.audioStorageKey;
+  const audioMimeType = stored?.audioMimeType;
 
   const recording: Recording = {
     id,
     title,
     patientName,
     doctorName,
+    medicalSpecialty,
     date: new Date().toISOString().split("T")[0],
     status: transcript ? "transcribed" : "pending",
     audioFileName,
@@ -67,7 +78,17 @@ async function handlePOST(request: NextRequest) {
     updatedAt: now,
   };
 
-  await saveRecording(recording, true);
+  try {
+    await saveRecording(recording, true);
+  } catch (error) {
+    if (error instanceof RecordingInsertRejectedError && stored?.rollbackNewLocalBlob) {
+      if (!await stored.rollbackNewLocalBlob()) {
+        console.warn("VoxAssist: newly created local audio requires cleanup review.");
+      }
+    }
+    // An uncertain insert outcome must not delete a potentially committed record's file.
+    throw error;
+  }
 
   const response: Recording = {
     ...recording,

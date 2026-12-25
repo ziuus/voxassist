@@ -12,6 +12,7 @@ import { getRuntimeConfig } from "./env";
 
 import { StorageUnavailableError } from "./storageSafety";
 import { requireRecordingActor } from "./recordingAccess";
+import { canonicalAudioMime, validateAudioFile } from "./audioUpload";
 
 function localUploadsDir() {
   const config = getRuntimeConfig();
@@ -28,7 +29,7 @@ function recordingOwner(): string {
 
 function isValidFilename(id: string, filename: string): boolean {
   return UUID.test(id) && filename.startsWith(id + ".") &&
-    /^\.[a-z0-9]{1,10}$/.test(filename.slice(id.length));
+    /^\.[a-z0-9]{1,10}$/.test(filename.slice(id.length)) && Boolean(canonicalAudioMime(filename));
 }
 
 /**
@@ -69,7 +70,8 @@ type StorageMode = "local" | "s3";
 interface StoredAudio {
   audioFileName: string;
   audioStorageKey: string;
-  audioMimeType?: string;
+  audioMimeType: string;
+  rollbackNewLocalBlob?: () => Promise<boolean>;
 }
 
 interface TranscriptionFile {
@@ -129,40 +131,53 @@ function getAudioStorageKey(recordingId: string, fileName: string): string {
   return `recordings/${recordingOwner()}/${recordingId}/${fileName}`;
 }
 
-function getExtension(file: File): string {
-  if (file.name.includes(".")) {
-    return path.extname(file.name).toLowerCase();
+async function discardIfSameLocalBlob(file: string, dev: number, ino: number): Promise<boolean> {
+  try {
+    const current = await fs.lstat(file);
+    if (!current.isFile() || current.dev !== dev || current.ino !== ino) return false;
+    // Best-effort identity check, not an atomic object/database transaction.
+    await fs.unlink(file);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT";
   }
-
-  if (file.type === "audio/mpeg") return ".mp3";
-  if (file.type === "audio/wav") return ".wav";
-  if (file.type === "audio/mp4" || file.type === "audio/m4a") return ".m4a";
-  if (file.type === "audio/ogg") return ".ogg";
-  if (file.type === "audio/flac") return ".flac";
-  return ".webm";
 }
 
 export async function saveAudioFile(
   recordingId: string,
   audioFile: File
 ): Promise<StoredAudio> {
-  const ext = getExtension(audioFile);
-  if (!/^\.[a-z0-9]{1,10}$/i.test(ext)) throw new StorageUnavailableError();
+  const validated = await validateAudioFile(audioFile);
+  const ext = validated.extension;
   const audioFileName = `${recordingId}${ext}`;
   const audioStorageKey = getAudioStorageKey(recordingId, audioFileName);
   assertAudioKey(audioStorageKey, recordingId);
-  const audioBuffer = Buffer.from(await audioFile.arrayBuffer());
+  const audioBuffer = validated.bytes;
   const mode = getStorageMode();
 
   if (mode === "local") {
     const target = getLocalAudioPath(audioStorageKey);
     await fs.mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
-    await fs.writeFile(target, audioBuffer, { mode: 0o600, flag: "wx" });
-
+    // Only a successful exclusive creation earns a cleanup capability.
+    const handle = await fs.open(target, "wx", 0o600);
+    let identity: { dev: number; ino: number } | undefined;
+    try {
+      const stat = await handle.stat();
+      identity = { dev: stat.dev, ino: stat.ino };
+      await handle.writeFile(audioBuffer);
+    } catch (error) {
+      if (identity) await discardIfSameLocalBlob(target, identity.dev, identity.ino);
+      throw error;
+    } finally {
+      await handle.close();
+    }
+    if (!identity) throw new StorageUnavailableError();
+    const { dev, ino } = identity;
     return {
       audioFileName,
       audioStorageKey,
-      audioMimeType: audioFile.type || undefined,
+      audioMimeType: validated.contentType,
+      rollbackNewLocalBlob: () => discardIfSameLocalBlob(target, dev, ino),
     };
   }
 
@@ -174,14 +189,16 @@ export async function saveAudioFile(
       Bucket: bucket,
       Key: audioStorageKey,
       Body: audioBuffer,
-      ContentType: audioFile.type || "application/octet-stream",
+      ContentType: validated.contentType,
+      CacheControl: "no-store",
+      IfNoneMatch: "*",
     })
   );
 
   return {
     audioFileName,
     audioStorageKey,
-    audioMimeType: audioFile.type || undefined,
+    audioMimeType: validated.contentType,
   };
 }
 
@@ -229,6 +246,9 @@ export async function getAudioPlaybackUrl(
     new GetObjectCommand({
       Bucket: bucket,
       Key: audioStorageKey,
+      ResponseContentType: canonicalAudioMime(audioStorageKey),
+      ResponseCacheControl: "no-store",
+      ResponseContentDisposition: "inline",
     }),
     { expiresIn: PRESIGNED_URL_TTL_SECONDS }
   );

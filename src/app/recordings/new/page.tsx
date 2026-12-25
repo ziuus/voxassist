@@ -84,6 +84,11 @@ export default function NewRecordingPage() {
       return;
     }
 
+    if (audioSource.size > 10 * 1024 * 1024) {
+      setError("Audio must be at most 10 MiB.");
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -93,8 +98,6 @@ export default function NewRecordingPage() {
       if (doctorName) formData.append("doctorName", doctorName);
       if (medicalSpecialty) formData.append("medicalSpecialty", medicalSpecialty);
       
-      console.log("[NewRecording] Submitting with transcript:", browserTranscript);
-      console.log("[NewRecording] Transcription mode:", transcriptionMode);
       
       // Always require local transcription - no server fallback
       if (!browserTranscript.trim() && transcriptionMode === "browser") {
@@ -320,7 +323,7 @@ export default function NewRecordingPage() {
               )}
               {mounted && transcriptionMode === "server" && (
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Audio will be sent to the backend server and transcribed with Gemini 3.5 upon upload.
+                  External transcription is currently disabled. Use fictional local demo data only.
                 </p>
               )}
             </div>
@@ -331,7 +334,7 @@ export default function NewRecordingPage() {
               </label>
               <input
                 type="file"
-                accept="audio/*"
+                accept="audio/wav,audio/mpeg,audio/ogg,audio/flac,audio/webm,audio/mp4,.wav,.mp3,.ogg,.flac,.webm,.m4a,.mp4"
                 onChange={handleFileChange}
                 className="block w-full text-sm text-slate-500 dark:text-slate-400 file:mr-4 file:rounded-full file:border-0 file:bg-slate-900 dark:file:bg-white file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white dark:file:text-slate-900 hover:file:bg-slate-800 dark:hover:file:bg-slate-200"
               />

@@ -10,3 +10,6 @@ export class StorageUnavailableError extends Error {
 export function requireDemoStorage(): void {
   if (!getRuntimeConfig().demoMode) throw new StorageUnavailableError();
 }
+
+/** Explicit database SQLSTATE rejection; not a transport or ambiguous commit failure. */
+export class RecordingInsertRejectedError extends StorageUnavailableError {}
