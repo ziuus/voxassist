@@ -17,8 +17,8 @@ export default function Page() {
         <nav aria-label="Main navigation"><a className="nav-example" href="#example">Example</a><a className="nav-cta" href="#waitlist">Early access <span aria-hidden="true">→</span></a></nav>
       </header>
       <section className="hero wrap" aria-labelledby="hero-title">
-        <h1 id="hero-title">Voice to <span>structured notes.</span></h1>
-        <p className="hero-copy">We’re building a simpler way for clinic staff to turn everyday spoken reminders into notes they can review.</p>
+        <h1 id="hero-title">Clinical conversations to <span>draft notes.</span></h1>
+        <p className="hero-copy">We’re building VoxAssist to draft clinical notes and reports for clinician review.</p>
         {!config ? <WaitlistForm available={false}/> : <a className="primary-button hero-button" href="#waitlist">Join the waitlist <span aria-hidden="true">→</span></a>}
       </section>
       <NoteExample/>
