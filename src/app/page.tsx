@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { getRuntimeConfig } from "@/lib/env";
 import { getAllRecordings } from "@/lib/storage";
 import LandingClient from "./LandingClient";
 
@@ -17,6 +18,6 @@ export default async function LandingPage() {
       redirect("/dashboard");
     }
   }
-  const recordings = await getAllRecordings();
+  const recordings = getRuntimeConfig().demoMode ? await getAllRecordings() : [];
   return <LandingClient recordings={recordings} />;
 }

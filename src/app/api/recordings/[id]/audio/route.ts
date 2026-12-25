@@ -1,14 +1,12 @@
+import { withStorageResponse } from "@/lib/storageResponse";
 import fs from "fs/promises";
-import path from "path";
 import { NextRequest, NextResponse } from "next/server";
 import { getRecordingById } from "@/lib/storage";
-import { getAudioPlaybackUrl, getAudioStorageModeForDebug } from "@/lib/audioStorage";
+import { getAudioPlaybackUrl, getAudioStorageModeForDebug, getLocalAudioPath } from "@/lib/audioStorage";
 
 export const runtime = "nodejs";
 
-const LOCAL_UPLOADS_DIR = path.join(process.cwd(), "data", "uploads");
-
-export async function GET(
+async function handleGET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -25,7 +23,7 @@ export async function GET(
   }
 
   if (getAudioStorageModeForDebug() === "local") {
-    const localPath = path.join(LOCAL_UPLOADS_DIR, path.basename(audioStorageKey));
+    const localPath = getLocalAudioPath(audioStorageKey);
 
     try {
       const audioBuffer = await fs.readFile(localPath);
@@ -46,3 +44,5 @@ export async function GET(
   const signedPlaybackUrl = await getAudioPlaybackUrl(id, audioStorageKey);
   return NextResponse.redirect(signedPlaybackUrl, { status: 307 });
 }
+
+export const GET = withStorageResponse(handleGET);

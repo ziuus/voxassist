@@ -10,7 +10,18 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { getRuntimeConfig } from "./env";
 
-const LOCAL_UPLOADS_DIR = path.join(process.cwd(), "data", "uploads");
+import { StorageUnavailableError } from "./storageSafety";
+
+function localUploadsDir() {
+  const config = getRuntimeConfig();
+  return config.demoMode
+    ? path.join(process.cwd(), "data", "demo", "uploads")
+    : path.join(process.cwd(), "data", "uploads");
+}
+
+export function getLocalAudioPath(key: string) {
+  return path.join(localUploadsDir(), path.basename(key));
+}
 const PRESIGNED_URL_TTL_SECONDS = 60 * 30;
 
 type StorageMode = "local" | "s3";
@@ -27,23 +38,12 @@ interface TranscriptionFile {
 }
 
 let _s3Client: S3Client | null = null;
-let loggedS3Fallback = false;
-
 function getStorageMode(): StorageMode {
   const config = getRuntimeConfig();
-  if (config.audioStorageMode === "s3") {
-    if (!config.awsS3Bucket || !config.awsS3Region) {
-      if (!loggedS3Fallback) {
-        // eslint-disable-next-line no-console
-        console.error(
-          "S3 storage was selected, but AWS_S3_BUCKET or AWS_S3_REGION is missing. Falling back to local storage."
-        );
-        loggedS3Fallback = true;
-      }
-      return "local";
-    }
+  if (config.demoMode) return "local";
+  if (config.audioStorageMode === "s3" && (!config.awsS3Bucket || !config.awsS3Region)) {
+    throw new StorageUnavailableError();
   }
-
   return config.audioStorageMode;
 }
 
@@ -113,8 +113,8 @@ export async function saveAudioFile(
   const mode = getStorageMode();
 
   if (mode === "local") {
-    await fs.mkdir(LOCAL_UPLOADS_DIR, { recursive: true });
-    await fs.writeFile(path.join(LOCAL_UPLOADS_DIR, audioFileName), audioBuffer);
+    await fs.mkdir(localUploadsDir(), { recursive: true });
+    await fs.writeFile(path.join(localUploadsDir(), audioFileName), audioBuffer);
 
     return {
       audioFileName,
@@ -147,7 +147,7 @@ export async function deleteAudioFile(audioStorageKey?: string): Promise<void> {
 
   const mode = getStorageMode();
   if (mode === "local") {
-    const localPath = path.join(LOCAL_UPLOADS_DIR, path.basename(audioStorageKey));
+    const localPath = path.join(localUploadsDir(), path.basename(audioStorageKey));
     try {
       await fs.unlink(localPath);
     } catch {
@@ -196,7 +196,7 @@ export async function getAudioPathForTranscription(
 
   if (mode === "local") {
     return {
-      filePath: path.join(LOCAL_UPLOADS_DIR, path.basename(audioStorageKey)),
+      filePath: path.join(localUploadsDir(), path.basename(audioStorageKey)),
       cleanup: async () => {
         // Local mode does not create temporary files.
       },

@@ -1,12 +1,13 @@
+import { withStorageResponse } from "@/lib/storageResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
-import { getAllRecordings, saveRecording } from "@/lib/storage";
+import { getAllRecordings, assertRecordingStorageAvailable, saveRecording } from "@/lib/storage";
 import { Recording } from "@/lib/types";
 import { getAudioPlaybackUrl, saveAudioFile } from "@/lib/audioStorage";
 
 export const runtime = "nodejs";
 
-export async function GET() {
+async function handleGET() {
   const recordings = await getAllRecordings();
 
   const withPlayback = await Promise.all(
@@ -27,7 +28,8 @@ export async function GET() {
   return NextResponse.json(withPlayback);
 }
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
+  assertRecordingStorageAvailable();
   const formData = await request.formData();
 
   const title = (formData.get("title") as string) ?? "Untitled Recording";
@@ -76,3 +78,6 @@ export async function POST(request: NextRequest) {
 
   return NextResponse.json(response, { status: 201 });
 }
+
+export const GET = withStorageResponse(handleGET);
+export const POST = withStorageResponse(handlePOST);

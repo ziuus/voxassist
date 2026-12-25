@@ -1,55 +1,41 @@
 import fs from "fs";
 import path from "path";
-import { Recording, MedicalReport } from "./types";
+import { Recording } from "./types";
 
-const DATA_DIR = path.join(process.cwd(), "data");
-const RECORDINGS_FILE = path.join(DATA_DIR, "recordings.json");
+import { requireDemoStorage, StorageUnavailableError } from "./storageSafety";
 
-function ensureDir() {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
+function recordingsFile() {
+  requireDemoStorage();
+  return path.join(process.cwd(), "data", "demo", "recordings.json");
 }
 
 function readRecordings(): Recording[] {
-  ensureDir();
+  const file = recordingsFile();
   try {
-    const raw = fs.readFileSync(RECORDINGS_FILE, "utf-8");
-    const data = JSON.parse(raw);
-    return Array.isArray(data) ? data : [];
-  } catch {
-    return [];
+    const data: unknown = JSON.parse(fs.readFileSync(file, "utf-8"));
+    if (!Array.isArray(data)) throw new Error("Invalid demo storage");
+    return data;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw new StorageUnavailableError();
+    // An existing empty array is valid and never triggers reseeding.
+    const fixtures = syntheticDemoData();
+    writeRecordings(fixtures);
+    return fixtures;
   }
 }
 
 function writeRecordings(recordings: Recording[]) {
-  ensureDir();
-  fs.writeFileSync(RECORDINGS_FILE, JSON.stringify(recordings, null, 2), "utf-8");
+  const file = recordingsFile();
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(recordings, null, 2), { encoding: "utf8", mode: 0o600 });
 }
 
 function generateId(): string {
   return `local_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 }
 
-const supabaseKeys = ["externalId", "patientId"];
-
-function cleanSupabaseKeys(r: any): Recording {
-  const clean: any = { ...r };
-  for (const key of supabaseKeys) {
-    delete clean[key];
-  }
-  if (!clean.id) clean.id = generateId();
-  return clean as Recording;
-}
-
 export function getAllRecordings(): Recording[] {
-  const recs = readRecordings();
-  // Seed data if empty
-  if (recs.length === 0) {
-    seedDemoData();
-    return readRecordings();
-  }
-  return recs;
+  return readRecordings();
 }
 
 export function getRecordingById(id: string): Recording | null {
@@ -186,71 +172,17 @@ export async function deleteRecording(id: string): Promise<boolean> {
   return true;
 }
 
-/** Seed demo data if storage is empty */
-function seedDemoData() {
-  const now = new Date();
-  const sampleRecordings: Recording[] = [
-    {
-      id: generateId(),
-      userId: "demo-user",
-      title: "Consultation — Headache & Dizziness",
-      patientName: "Priya Sharma",
-      doctorName: "Dr. Mehta",
-      date: new Date(now.getTime() - 86400000).toISOString(),
-      status: "completed",
-      duration: 420,
-      transcript: "Doctor: Good morning, how can I help you today?\nPatient: I've been having headaches for the past week, especially in the morning.\nDoctor: Any other symptoms like nausea or vision problems?\nPatient: Sometimes I feel dizzy when I stand up quickly.\nDoctor: Let me check your blood pressure.",
-      report: {
-        date: new Date(now.getTime() - 86400000).toISOString().split("T")[0],
-        chiefComplaint: "Morning headaches with occasional dizziness for one week",
-        symptoms: ["Headache (morning)", "Dizziness on standing"],
-        medicalHistory: "No significant past medical history reported",
-        examination: "Blood pressure assessment recommended",
-        assessment: "Possible orthostatic hypotension or tension headaches",
-        diagnosis: "Headache, unspecified (R51)",
-        treatmentPlan: "Monitor blood pressure, maintain hydration, follow-up in one week",
-        medications: [],
-        followUp: "One week",
-        billingCodes: {
-          icd10: [{ code: "R51", description: "Headache" }],
-          cpt: [{ code: "99213", description: "Office visit, established patient, low complexity" }],
-        },
-        additionalNotes: "Patient advised to keep headache diary",
-      },
-      createdAt: new Date(now.getTime() - 86400000).toISOString(),
-      updatedAt: new Date(now.getTime() - 86400000).toISOString(),
-    },
-    {
-      id: generateId(),
-      userId: "demo-user",
-      title: "Follow-up — Blood Pressure Review",
-      patientName: "Priya Sharma",
-      doctorName: "Dr. Mehta",
-      date: new Date(now.getTime() - 2 * 86400000).toISOString(),
-      status: "completed",
-      duration: 300,
-      transcript: "Doctor: How have the headaches been?\nPatient: Much better since I started drinking more water.\nDoctor: Great. Let me take your blood pressure.\n...",
-      report: {
-        date: new Date(now.getTime() - 2 * 86400000).toISOString().split("T")[0],
-        chiefComplaint: "Follow-up on headache and blood pressure",
-        symptoms: ["Headache improved"],
-        medicalHistory: "Previous consultation for headaches one week ago",
-        examination: "Blood pressure: 120/80 mmHg — normal",
-        assessment: "Symptoms resolved with hydration and rest",
-        diagnosis: "Follow-up, resolved (Z09)",
-        treatmentPlan: "Continue healthy habits, no further follow-up needed",
-        medications: [],
-        followUp: "As needed",
-        billingCodes: {
-          icd10: [{ code: "Z09", description: "Follow-up examination" }],
-          cpt: [{ code: "99211", description: "Office visit, minimal problem" }],
-        },
-        additionalNotes: "Patient discharged",
-      },
-      createdAt: new Date(now.getTime() - 2 * 86400000).toISOString(),
-      updatedAt: new Date(now.getTime() - 2 * 86400000).toISOString(),
-    },
-  ];
-
-  writeRecordings(sampleRecordings);
+/** Fictional administrative example, not a clinical record or medical recommendation. */
+function syntheticDemoData(): Recording[] {
+  const now = new Date().toISOString();
+  return [{
+    id: "demo-fictional-admin-01",
+    userId: "demo-user",
+    title: "[SYNTHETIC DEMO] Staff scheduling handover",
+    date: now.slice(0, 10),
+    status: "transcribed",
+    transcript: "Fictional example: reserve the training room on Monday and send the team a reminder.",
+    createdAt: now,
+    updatedAt: now,
+  }];
 }

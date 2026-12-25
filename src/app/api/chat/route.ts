@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { storageFailure } from "@/lib/storageResponse";
 import { executeChatTurn } from "@/lib/assistant";
 
 export async function POST(req: NextRequest) {
@@ -16,6 +17,8 @@ export async function POST(req: NextRequest) {
     const response = await executeChatTurn(messages);
     return NextResponse.json(response);
   } catch (error: any) {
+    const unavailable = storageFailure(error);
+    if (unavailable) return unavailable;
     console.error("[POST /api/chat] Error:", error);
     return NextResponse.json(
       {

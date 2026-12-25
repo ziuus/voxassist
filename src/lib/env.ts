@@ -63,8 +63,8 @@ function getEnv(name: string): string | undefined {
 }
 
 export function getRuntimeConfig(): RuntimeConfig {
-  const prodEnabled = parseBoolean("PROD", false);
-  const demoMode = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
+  const prodEnabled = process.env.NODE_ENV === "production" || parseBoolean("PROD", false);
+  const demoMode = !prodEnabled && process.env.NEXT_PUBLIC_DEMO_MODE === "true";
   const aiProvider = parseAiProvider();
   const persistenceMode = parsePersistenceMode(prodEnabled);
   const audioStorageMode = parseAudioStorageMode(prodEnabled);

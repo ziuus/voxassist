@@ -1,3 +1,4 @@
+import { storageFailure } from "@/lib/storageResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
@@ -42,6 +43,8 @@ export async function GET(req: NextRequest) {
     const templates = await getAllTemplates({ userId, onlyDefault });
     return NextResponse.json(templates);
   } catch (error: any) {
+    const unavailable = storageFailure(error);
+    if (unavailable) return unavailable;
     console.error("[GET /api/report-templates] Error:", error);
     return NextResponse.json(
       { error: error?.message || "Failed to fetch report templates" },
@@ -80,6 +83,8 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json(template, { status: 201 });
   } catch (error: any) {
+    const unavailable = storageFailure(error);
+    if (unavailable) return unavailable;
     console.error("[POST /api/report-templates] Error:", error);
     return NextResponse.json(
       { error: error?.message || "Failed to create template" },

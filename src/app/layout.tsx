@@ -4,6 +4,7 @@ import { ThemeProvider } from "@/components/ThemeProvider";
 import { AuthProvider } from "@/components/AuthProvider";
 import SmoothScroll from "@/components/SmoothScroll";
 import "./globals.css";
+import { getRuntimeConfig } from "@/lib/env";
 
 export const metadata: Metadata = {
   title: "VoxAssist — Agentic Voice Intelligence",
@@ -43,8 +44,13 @@ export default function RootLayout({
                 <div className="absolute inset-0 app-grid opacity-30" />
               </div>
               <div className="relative z-10 flex min-h-screen flex-col">
-                <Navigation />
+                <Navigation isDemoMode={getRuntimeConfig().demoMode} />
                 <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-10 py-10">
+                  <p role="note" className="mb-4 rounded-lg bg-amber-100 px-4 py-3 text-sm font-medium text-amber-950">
+                    {getRuntimeConfig().demoMode
+                      ? "Synthetic demo only. Use fictional examples; never enter real patient data."
+                      : "Research prototype only. Do not use for patient records or clinical decisions."}
+                  </p>
                   {children}
                 </main>
                 <footer className="border-t border-black/5 dark:border-white/5 py-8 text-center text-xs text-slate-500 dark:text-slate-500 font-medium">
@@ -52,7 +58,7 @@ export default function RootLayout({
                     <span className="w-1.5 h-1.5 rounded-full bg-[#68BA7F] animate-pulse" />
                     <span>VoxAssist Intelligent Infrastructure</span>
                   </div>
-                  AI-generated reports require physician review before use in patient records.
+                  Research prototype; not approved or validated for clinical use.
                 </footer>
               </div>
             </div>

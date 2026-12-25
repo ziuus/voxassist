@@ -1,3 +1,4 @@
+import { withStorageResponse } from "@/lib/storageResponse";
 import { NextRequest, NextResponse } from "next/server";
 import {
   getRecordingById,
@@ -8,7 +9,7 @@ import { deleteAudioFile, getAudioPlaybackUrl } from "@/lib/audioStorage";
 
 export const runtime = "nodejs";
 
-export async function GET(
+async function handleGET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -28,7 +29,7 @@ export async function GET(
   });
 }
 
-export async function PATCH(
+async function handlePATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -49,7 +50,7 @@ export async function PATCH(
   return NextResponse.json(updated);
 }
 
-export async function DELETE(
+async function handleDELETE(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -67,3 +68,7 @@ export async function DELETE(
   }
   return NextResponse.json({ success: true });
 }
+
+export const GET = withStorageResponse(handleGET);
+export const PATCH = withStorageResponse(handlePATCH);
+export const DELETE = withStorageResponse(handleDELETE);

@@ -1,4 +1,4 @@
--- SQL Migration for VoxAssist (HIPAA Hardened)
+-- Experimental SQL migration; not a certification of healthcare compliance.
 
 -- 1. Recordings Table
 CREATE TABLE IF NOT EXISTS recordings (

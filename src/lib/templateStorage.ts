@@ -3,9 +3,12 @@ import path from "path";
 import { ReportTemplate, CreateReportTemplateInput } from "./types";
 import { getSupabase } from "./supabase";
 import { getRuntimeConfig } from "./env";
+import { requireDemoStorage, StorageUnavailableError } from "./storageSafety";
 
-const DATA_DIR = path.join(process.cwd(), "data");
-const TEMPLATES_FILE = path.join(DATA_DIR, "templates.json");
+function templatesFile() {
+  requireDemoStorage();
+  return path.join(process.cwd(), "data", "demo", "templates.json");
+}
 
 const DEFAULT_SEEDED_TEMPLATES: ReportTemplate[] = [
   {
@@ -79,33 +82,33 @@ const DEFAULT_SEEDED_TEMPLATES: ReportTemplate[] = [
 ];
 
 function ensureDir() {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+  const directory = path.dirname(templatesFile());
+  if (!fs.existsSync(directory)) {
+    fs.mkdirSync(directory, { recursive: true });
   }
 }
 
 function readLocalTemplates(): ReportTemplate[] {
   ensureDir();
   try {
-    if (!fs.existsSync(TEMPLATES_FILE)) {
+    if (!fs.existsSync(templatesFile())) {
       writeLocalTemplates(DEFAULT_SEEDED_TEMPLATES);
       return DEFAULT_SEEDED_TEMPLATES;
     }
-    const raw = fs.readFileSync(TEMPLATES_FILE, "utf-8");
+    const raw = fs.readFileSync(templatesFile(), "utf-8");
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0) {
+    if (Array.isArray(parsed)) {
       return parsed;
     }
-    writeLocalTemplates(DEFAULT_SEEDED_TEMPLATES);
-    return DEFAULT_SEEDED_TEMPLATES;
+    throw new StorageUnavailableError();
   } catch {
-    return DEFAULT_SEEDED_TEMPLATES;
+    throw new StorageUnavailableError();
   }
 }
 
 function writeLocalTemplates(templates: ReportTemplate[]) {
   ensureDir();
-  fs.writeFileSync(TEMPLATES_FILE, JSON.stringify(templates, null, 2), "utf-8");
+  fs.writeFileSync(templatesFile(), JSON.stringify(templates, null, 2), "utf-8");
 }
 
 function generateId(): string {
@@ -114,7 +117,7 @@ function generateId(): string {
 
 function useLocal(): boolean {
   const config = getRuntimeConfig();
-  return config.demoMode || config.persistenceMode === "jsonfile" || config.forceLocalStorage;
+  return config.demoMode;
 }
 
 function mapSupabaseTemplate(raw: any): ReportTemplate {
@@ -175,16 +178,18 @@ export async function getAllTemplates(options?: {
         }
 
         const { data, error } = await query.order("created_at", { ascending: false });
-        if (!error && data && data.length > 0) {
+        if (!error && data) {
           return data.map(mapSupabaseTemplate);
         }
-      } catch (e) {
-        console.warn("[getAllTemplates] Supabase query failed, falling back to local:", e);
+      } catch {
+        throw new StorageUnavailableError();
       }
     }
   }
 
-  // Local storage fallback
+  if (!useLocal()) throw new StorageUnavailableError();
+
+  // Local demo storage
   let templates = readLocalTemplates();
   if (onlyDefault) {
     templates = templates.filter((t) => t.isDefault);
@@ -210,16 +215,17 @@ export async function getTemplateById(id: string): Promise<ReportTemplate | null
           .from("report_templates")
           .select("*")
           .eq("id", id)
-          .single();
-        if (!error && data) {
-          return mapSupabaseTemplate(data);
+          .maybeSingle();
+        if (!error) {
+          return data ? mapSupabaseTemplate(data) : null;
         }
-      } catch (e) {
-        console.warn("[getTemplateById] Supabase query failed, falling back to local:", e);
+      } catch {
+        throw new StorageUnavailableError();
       }
     }
   }
 
+  if (!useLocal()) throw new StorageUnavailableError();
   const templates = readLocalTemplates();
   return templates.find((t) => t.id === id) || null;
 }
@@ -273,13 +279,14 @@ export async function createTemplate(input: CreateReportTemplateInput): Promise<
         if (!error && data) {
           return mapSupabaseTemplate(data);
         }
-      } catch (e) {
-        console.warn("[createTemplate] Supabase insert failed, falling back to local:", e);
+      } catch {
+        throw new StorageUnavailableError();
       }
     }
   }
 
-  // Local storage handling
+  // Local demo storage handling
+  if (!useLocal()) throw new StorageUnavailableError();
   const templates = readLocalTemplates();
   if (isDefault) {
     for (const t of templates) {
@@ -348,13 +355,14 @@ export async function updateTemplate(
         if (!error && data) {
           return mapSupabaseTemplate(data);
         }
-      } catch (e) {
-        console.warn("[updateTemplate] Supabase update failed, falling back to local:", e);
+      } catch {
+        throw new StorageUnavailableError();
       }
     }
   }
 
-  // Local storage update
+  // Local demo storage update
+  if (!useLocal()) throw new StorageUnavailableError();
   const templates = readLocalTemplates();
   const index = templates.findIndex((t) => t.id === id);
   if (index === -1) {
@@ -390,12 +398,13 @@ export async function deleteTemplate(id: string, userId?: string | null): Promis
         if (userId) query = query.eq("user_id", userId);
         const { error } = await query;
         if (!error) return true;
-      } catch (e) {
-        console.warn("[deleteTemplate] Supabase delete failed, falling back to local:", e);
+      } catch {
+        throw new StorageUnavailableError();
       }
     }
   }
 
+  if (!useLocal()) throw new StorageUnavailableError();
   const templates = readLocalTemplates();
   const index = templates.findIndex((t) => t.id === id);
   if (index === -1) return false;

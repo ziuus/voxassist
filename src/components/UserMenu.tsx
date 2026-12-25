@@ -4,7 +4,7 @@ import { useSession, signIn, signOut } from "next-auth/react";
 import { useState, useRef, useEffect } from "react";
 import Image from "next/image";
 
-export function UserMenu() {
+export function UserMenu({ isDemoMode }: { isDemoMode: boolean }) {
   const { data: session, status } = useSession();
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -27,7 +27,7 @@ export function UserMenu() {
 
   if (!session) {
     // In demo mode, show a demo user indicator instead of sign-in button
-    if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") {
+    if (isDemoMode) {
       return (
         <div className="relative" ref={menuRef}>
           <button
@@ -55,7 +55,7 @@ export function UserMenu() {
                 onClick={() => signIn("google")}
                 className="w-full px-4 py-2 text-left text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition"
               >
-                Sign in to save data
+                Sign in
               </button>
             </div>
           )}
