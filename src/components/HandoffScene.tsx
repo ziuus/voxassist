@@ -1,98 +1,160 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 const notes = [
-  { text:"Check the spare equipment", detail:"Equipment check", color:"#a8f5ff", category:"Equipment" },
-  { text:"Share Monday’s staff roster", detail:"Roster reminder", color:"#c6fc75", category:"Staff roster" },
-  { text:"Refill the supply cupboard", detail:"Supply reminder", color:"#e1c5ff", category:"Supplies" },
+  { text: "Check the spare equipment", suffix: "," },
+  { text: "share Monday’s staff roster", suffix: "," },
+  { text: "refill the supply cupboard", suffix: "." },
 ] as const;
-const clamp = (x:number) => Math.min(1, Math.max(0,x));
-const smooth = (x:number) => { const t=clamp(x); return t*t*(3-2*t); };
-
-function ribbonPath(index:number, strand:number, p:number) {
-  const k=smooth(p), out=[];
-  const a=72;
-  const b=940;
-  const baseX=a+(b-a)*(index/3);
-  const endX=a+(b-a)*((index+1)/3);
-  for(let j=0;j<=72;j++) {
-    const t=j/72, u=baseX+(endX-baseX)*t;
-    const env=Math.pow(Math.sin(Math.PI*t),.72);
-    const wave=(Math.sin(t*18.1+index*1.5)+.53*Math.sin(t*36+index))*env;
-    const spread=(strand-10)*3.8;
-    const y0=221+wave*(30+strand*2.3)+spread*env;
-    const x1=a+(b-a)*t;
-    const y1=151+index*115+(strand-10)*.105;
-    const x=u+(x1-u)*k, y=y0+(y1-y0)*k;
-    out.push(`${j===0?'M':'L'}${x.toFixed(1)},${y.toFixed(1)}`);
+const colors = ["#b8efff", "#c6fc75", "#e3ccff"];
+const smooth = (t: number) => t * t * (3 - 2 * t);
+function signalPath(index: number, strand: number, p: number, targetY: number) {
+  const path: string[] = [];
+  const a = 68, b = 932, left = a + (b - a) * index / 3, right = a + (b - a) * (index + 1) / 3;
+  for (let j = 0; j <= 44; j++) {
+    const t = j / 44, env = Math.pow(Math.sin(Math.PI * t), .72);
+    const wave = (Math.sin(t * 18 + index * 1.7) + .47 * Math.sin(t * 31 + index)) * env;
+    const x0 = left + (right - left) * t, y0 = 242 + wave * (13 + strand * 2.3) + (strand - 5) * 3 * env;
+    const x1 = a + (b - a) * t, y1 = targetY + (strand - 5) * .10;
+    path.push(`${j ? "L" : "M"}${(x0 + (x1 - x0) * p).toFixed(1)},${(y0 + (y1 - y0) * p).toFixed(1)}`);
   }
-  return out.join(' ');
+  return path.join(" ");
 }
 
-export function HandoffMark() {
-  return <svg viewBox="0 105 1000 270" className="hero-ribbon" aria-hidden="true">{notes.map((n,i)=><g key={n.category}>{[2,6,10,14,18].map(strand=><path key={strand} d={ribbonPath(i,strand,0)} stroke="#2445ff" strokeWidth={strand===10?3:1.5} strokeOpacity={strand===10?1:.35} fill="none" vectorEffect="non-scaling-stroke"/>)}</g>)}</svg>;
-}
+/** A fixed, fictional example. No audio input, AI request, storage or network. */
+export function NoteExample() {
+  const [organized, setOrganized] = useState(false);
+  const [checked, setChecked] = useState([false, false, false]);
+  const phraseRefs = useRef<(HTMLElement | null)[]>([]);
+  const previous = useRef<DOMRect[]>([]);
+  const motions = useRef<Animation[]>([]);
+  const panel = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLDivElement>(null);
+  const signal = useRef<SVGSVGElement>(null);
+  const waveProgress = useRef(0);
+  const waveFrame = useRef(0);
+  const interacted = useRef(false);
+  const focusFirst = useRef(false);
+  const autoTimer = useRef<number | undefined>(undefined);
+  const [visible, setVisible] = useState(false);
+  const [focused, setFocused] = useState<number | null>(null);
 
-export function HandoffScene() {
-  const section=useRef<HTMLElement>(null), panel=useRef<HTMLDivElement>(null), svg=useRef<SVGSVGElement>(null);
-  const [selected,setSelected]=useState<number|null>(null);
-  const [review,setReview]=useState(false);
-  const [checked,setChecked]=useState([false,false,false]);
-  const [reduced,setReduced]=useState(false);
-  useEffect(()=>{
-    const mq=window.matchMedia('(prefers-reduced-motion: reduce)');
-    let frame=0, previous=-1;
-    const update=()=>{
-      frame=0;
-      if(!section.current || !panel.current || !svg.current)return;
-      const rect=section.current.getBoundingClientRect();
-      const range=Math.max(1,rect.height-panel.current.offsetHeight);
-      const v=mq.matches || range===1 ? 1 : clamp(-rect.top/range);
-      if(Math.abs(v-previous)<.002)return;
-      previous=v;
-      const morph=smooth((v-.10)/.62), text=smooth((v-.55)/.25);
-      const phaseY=smooth((v-.23)/.30), phaseX=smooth((v-.51)/.27);
-      panel.current.style.setProperty('--morph',String(morph));
-      panel.current.style.setProperty('--text-progress',String(text));
-      panel.current.style.setProperty('--phase-y',String(phaseY));
-      panel.current.style.setProperty('--phase-x',String(phaseX));
-      svg.current.querySelectorAll<SVGPathElement>('[data-ribbon]').forEach((path)=>{
-        const [i,s]=path.dataset.ribbon!.split(':').map(Number);
-        path.setAttribute('d',ribbonPath(i,s,morph));
-        path.setAttribute('opacity',String(s===10?1:1-morph*.94));
+  function capturePhrases() {
+    previous.current = phraseRefs.current.map(el => el?.getBoundingClientRect() ?? new DOMRect());
+    motions.current.forEach(a => a.cancel());
+    motions.current = [];
+  }
+
+  function toggle(keyboard: boolean) {
+    interacted.current = true;
+    focusFirst.current = keyboard && !organized;
+    window.clearTimeout(autoTimer.current);
+    capturePhrases();
+    setFocused(null);
+    setOrganized(v => !v);
+    setChecked([false, false, false]);
+  }
+
+  useEffect(() => {
+    if (!panel.current || typeof IntersectionObserver === "undefined") { setVisible(true); return; }
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      setVisible(true);
+      // Only animate the optional example on a deliberate scroll into view, not on arrival.
+      if (!entries.some(entry => entry.intersectionRatio >= .90) || window.scrollY < 60) return;
+      observer.disconnect();
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        autoTimer.current = window.setTimeout(() => {
+          if (interacted.current) return;
+          capturePhrases();
+          setOrganized(true);
+        }, 1800);
+      }
+    }, { threshold: [.1, .9] });
+    observer.observe(panel.current);
+    return () => { observer.disconnect(); window.clearTimeout(autoTimer.current); };
+  }, []);
+
+  useLayoutEffect(() => {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    cancelAnimationFrame(waveFrame.current);
+    const start = waveProgress.current;
+    const end = organized ? 1 : 0;
+    const getTargetYs = () => {
+      const bounds = canvas.current?.getBoundingClientRect();
+      if (!bounds?.height || !organized) return [80, 160, 240];
+      return phraseRefs.current.map((el, i) => {
+        const row = el?.parentElement?.getBoundingClientRect();
+        return row ? (row.bottom - bounds.top - 2) / bounds.height * 300 : 80 + i * 80;
       });
-      setReview(v>.78 || mq.matches);
     };
-    const schedule=()=>{if(!frame)frame=requestAnimationFrame(update);};
-    const change=()=>{previous=-1;setReduced(mq.matches);schedule();};
-    change();window.addEventListener('scroll',schedule,{passive:true});window.addEventListener('resize',schedule);mq.addEventListener('change',change);
-    return()=>{window.removeEventListener('scroll',schedule);window.removeEventListener('resize',schedule);mq.removeEventListener('change',change);cancelAnimationFrame(frame);};
-  },[]);
-  const jump=()=>{
-    if(!section.current || !panel.current)return;
-    const y=window.scrollY+section.current.getBoundingClientRect().top+Math.max(0,section.current.offsetHeight-panel.current.offsetHeight)*.88;
-    window.scrollTo({top:y,behavior:reduced?'auto':'smooth'});
-  };
-  return <section className="handoff" ref={section} id="example" aria-labelledby="scene-title">
-    <div className="scene" ref={panel} data-review={review}>
-      <div className="scene-inner">
-        <header className="scene-top"><span className="tag"><i/> FICTIONAL STAFF NOTE</span><span>02 / FROM VOICE TO REVIEW</span></header>
-        <div className="scene-heading"><h2 id="scene-title">{review ? "A clear draft." : "One spoken thought."}</h2><p>{review ? "Explore or check off the illustrative tasks below. Nothing is stored." : "Three routine tasks, said naturally. Scroll to see them become a draft checklist."}</p></div>
-        <div className="diagram" data-selected={selected === null ? "none" : selected}>
-          <svg className="ribbons" viewBox="0 0 1000 460" preserveAspectRatio="none" aria-hidden="true" ref={svg}>
-            <defs>{notes.map((n,i)=><linearGradient key={i} id={`ribbon-grad-${i}`} x1="0" y1="0" x2="100%" y2="0"><stop stopColor={n.color} stopOpacity=".34"/><stop offset=".4" stopColor={n.color}/><stop offset="1" stopColor={n.color} stopOpacity=".55"/></linearGradient>)}</defs>
-            {notes.map((n,i)=><g key={n.category} className={`ribbon-group group-${i}`}>{Array.from({length:21},(_,s)=><path key={s} data-ribbon={`${i}:${s}`} d={ribbonPath(i,s,0)} stroke={n.color} strokeOpacity={s===10?.95:.55} strokeWidth={s===10?2.4:1.1} fill="none" vectorEffect="non-scaling-stroke"/>)}</g>)}
+    const targets = getTargetYs();
+    const paint = (p: number) => {
+      waveProgress.current = p;
+      signal.current?.querySelectorAll<SVGPathElement>("[data-line]").forEach(path => {
+        const [i, strand] = path.dataset.line!.split(":").map(Number);
+        path.setAttribute("d", signalPath(i, strand, p, targets[i] ?? 80 + i * 80));
+        path.setAttribute("opacity", String(strand === 5 ? 1 : Math.max(.05, 1 - p * 1.4)));
+      });
+    };
+    if (reduced || start === end) paint(end);
+    else {
+      const now = performance.now();
+      const step = (ts: number) => {
+        const t = Math.min(1, (ts - now) / 570);
+        paint(start + (end - start) * smooth(t));
+        if (t < 1) waveFrame.current = requestAnimationFrame(step);
+      };
+      waveFrame.current = requestAnimationFrame(step);
+    }
+    const onResize = () => { if (organized) { const next = getTargetYs(); next.forEach((y, i) => {targets[i] = y;}); paint(waveProgress.current); } };
+    window.addEventListener("resize", onResize);
+    return () => { cancelAnimationFrame(waveFrame.current); window.removeEventListener("resize", onResize); };
+  }, [organized]);
+
+  useLayoutEffect(() => {
+    if (!previous.current.length) return;
+    const oldRects = previous.current;
+    previous.current = [];
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    phraseRefs.current.forEach((el, index) => {
+      if (!el || !el.animate) return;
+      const before = oldRects[index];
+      const after = el.getBoundingClientRect();
+      motions.current.push(el.animate([
+        { transform: `translate(${before.x - after.x}px, ${before.y - after.y}px)`, opacity: 0.86 },
+        { transform: "translate(0, 0)", opacity: 1 },
+      ], { duration: 560 + index * 55, easing: "cubic-bezier(.18,.78,.22,1)" }));
+    });
+  }, [organized]);
+
+  useLayoutEffect(() => {
+    if (organized && focusFirst.current) {
+      focusFirst.current = false;
+      panel.current?.querySelector<HTMLButtonElement>(".note-check")?.focus({ preventScroll: true });
+    }
+  }, [organized]);
+
+  const reviewCount = checked.filter(Boolean).length;
+  return (
+    <section className="example wrap" id="example" aria-labelledby="example-title">
+      <div className="example-panel" ref={panel} data-organized={organized} data-visible={visible} data-focused={focused ?? "none"}>
+        <header className="example-header"><div className="example-title"><span className="example-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M3 12h3l3-7 5 14 3-7h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></span><h2 id="example-title">{organized ? "Organized notes" : "Spoken note"}</h2></div><span className="example-badge">Example</span></header>
+        <div className="note-canvas" ref={canvas}>
+          <svg className="note-signal" ref={signal} viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true">
+            {notes.map((note, i) => <g key={note.text} className={`signal-group group-${i}`}>{Array.from({length: 11}, (_, strand) => <path key={strand} data-line={`${i}:${strand}`} d={signalPath(i, strand, 0, 80 + i * 80)} stroke={colors[i]} strokeOpacity={strand === 5 ? .9 : .45} strokeWidth={strand === 5 ? 2 : 1} fill="none" vectorEffect="non-scaling-stroke"/>)}</g>)}
           </svg>
-          <div className="baseline" aria-hidden="true"/><div className="diagram-cap" aria-hidden="true"><span>ILLUSTRATIVE SIGNAL</span><span>03 DETAILS</span></div>
-          {notes.map((n,i)=><div key={n.category} className={`phrase phrase-${i}`} style={{"--note-color":n.color} as React.CSSProperties}>
-            <button className="phrase-button" type="button" aria-pressed={selected===i}  onClick={()=>setSelected(selected===i?null:i)}><span className="phrase-num">0{i+1}</span><span className="phrase-text">{n.text}<small>{n.detail}</small></span></button>
-            <button className="review-toggle" type="button" disabled={!review} aria-label={`${checked[i]?"Uncheck":"Check"} ${n.text}`} aria-pressed={checked[i]} onClick={()=>setChecked(old=>old.map((v,j)=>i===j?!v:v))}>{checked[i]?"✓":""}</button>
-          </div>)}
-          <div className="diagram-foot" aria-hidden="true"><span>{review?"DRAFT · STAFF REVIEW REQUIRED":"SPOKEN PHRASES"}</span><span>{review?`${checked.filter(Boolean).length} / 3 REVIEWED`: "SCROLL TO ORGANIZE ↓"}</span></div>
+          <div className="notes" aria-label={organized ? "Example checklist" : "Example spoken text"}>
+            {notes.map((note, index) => <div className="note" key={note.text} onPointerEnter={() => { if (organized) setFocused(index); }} onPointerLeave={() => setFocused(null)}>
+              <button type="button" className="note-check" onFocus={() => setFocused(index)} onBlur={() => setFocused(null)} aria-label={`${checked[index] ? "Uncheck" : "Check"} ${note.text}`} aria-pressed={checked[index]} disabled={!organized} onClick={() => { interacted.current = true; setChecked(old => old.map((v, i) => i === index ? !v : v)); }}>{checked[index] ? "✓" : ""}</button>
+              <span className="note-phrase" ref={el => { phraseRefs.current[index] = el; }}>{note.text}<span className="punctuation">{note.suffix}</span></span>
+            </div>)}
+          </div>
         </div>
-        <footer className="scene-foot"><span>Illustration only. No voice recording, generated results or patient data.</span><button type="button" className="scene-jump" onClick={jump}>{review?"Draft checklist":"Go to the draft"} <span aria-hidden="true">↓</span></button></footer>
+        <footer className="example-footer"><p aria-live="polite">{organized ? `${reviewCount} of 3 notes reviewed` : "Turn the example into a checklist."}</p><button className="organize-button" type="button" onClick={event => toggle(event.detail === 0)}>{organized ? "Reset example" : "Organize example"}<span aria-hidden="true">{organized ? "↺" : "→"}</span></button></footer>
       </div>
-    </div>
-  </section>;
+      <p className="example-disclosure">Fictional illustration only; no live AI or recording. Do not include patient or medical information in your email.</p>
+    </section>
+  );
 }

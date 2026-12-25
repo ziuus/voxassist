@@ -3,6 +3,42 @@
 import { useState } from "react";
 import { WAITLIST_ROLES, MANUAL_INTAKE_HREF } from "@/lib/waitlist-shared";
 
+const draft = new URL(MANUAL_INTAKE_HREF);
+const manualAddress = draft.pathname;
+const manualSubject = draft.searchParams.get("subject") ?? "";
+
+function ManualCopy() {
+  const [message, setMessage] = useState("");
+  async function copy(label: string, value: string) {
+    try {
+      if (!navigator.clipboard) throw new Error("clipboard unavailable");
+      await navigator.clipboard.writeText(value);
+      setMessage(`${label} copied.`);
+    } catch {
+      // Older clients may reject Clipboard API. Copy only this public plain-text detail.
+      const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const field = document.createElement("textarea");
+      field.value = value;
+      field.readOnly = true;
+      field.tabIndex = -1;
+      field.style.position = "fixed";
+      field.style.left = "-9999px";
+      document.body.appendChild(field);
+      field.select();
+      let copied = false;
+      try { copied = document.execCommand("copy"); } catch { /* Visible selection remains the fallback. */ }
+      field.remove();
+      active?.focus({ preventScroll: true });
+      setMessage(copied ? `${label} copied.` : `Select the ${label.toLowerCase()} above to copy it manually.`);
+    }
+  }
+  return <div className="manual-copy" aria-label="Email request details">
+    <div className="copy-row"><span>Email</span><span className="copy-value">{manualAddress}</span><button type="button" aria-label="Copy email address" onClick={() => copy("Email address", manualAddress)}>Copy</button></div>
+    <div className="copy-row"><span>Subject</span><span className="copy-value">{manualSubject}</span><button type="button" aria-label="Copy email subject" onClick={() => copy("Subject", manualSubject)}>Copy</button></div>
+    <span className="copy-status" aria-live="polite">{message}</span>
+  </div>;
+}
+
 export function WaitlistForm({ available, contactEmail }: { available: boolean; contactEmail?: string }) {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("");
@@ -37,12 +73,10 @@ export function WaitlistForm({ available, contactEmail }: { available: boolean; 
 
   if (!available) {
     return (
-      <div className="intake-closed" id="waitlist" role="status">
-        <div className="intake-top"><span className="status-dot" /> Early access · Request by email</div>
-        <h2>Be part of the first group.</h2>
-        <p>Our online signup system is not open yet. Send an email request for early access; each request is manually reviewed.</p>
-        <a className="primary-button" href={MANUAL_INTAKE_HREF}>Request early access by email <span aria-hidden="true">↗</span></a>
-        <small>This opens a prefilled email draft. Send it to request inclusion in the manually reviewed beta list and receive updates; a click does not sign you up or grant login access. Your role is optional. Reply to request removal. No patient or medical information, please.</small>
+      <div className="manual-intake" id="waitlist">
+        <a className="primary-button hero-button" href={MANUAL_INTAKE_HREF}>Request early access <span aria-hidden="true">→</span></a>
+        <p className="intake-note">Send the email draft for an invitation and beta updates. No account is created.</p>
+        <details className="manual-details"><summary>Email not opening? Copy details</summary><ManualCopy/><small>Your role is optional. Reply to request removal.</small></details>
       </div>
     );
   }
