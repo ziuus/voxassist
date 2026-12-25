@@ -1,3 +1,4 @@
+import { withStorageResponse } from "@/lib/storageResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { getRecordingById } from "@/lib/storage";
 
@@ -10,7 +11,7 @@ function toSseEvent(event: string, data: unknown): string {
   return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 }
 
-export async function GET(
+async function handleGET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -103,3 +104,5 @@ export async function GET(
     },
   });
 }
+
+export const GET = withStorageResponse(handleGET);

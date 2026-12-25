@@ -44,3 +44,5 @@ next-env.d.ts
 # Keep the data directory itself
 !/data/.gitkeep
 !/data/uploads/.gitkeep
+
+/data/demo/

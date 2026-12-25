@@ -1,3 +1,4 @@
+import { storageFailure, withStorageResponse } from "@/lib/storageResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { getRecordingById, saveRecording } from "@/lib/storage";
 import { enqueueRecordingJob, shouldUseJobQueue } from "@/lib/queue";
@@ -29,7 +30,7 @@ function resolveRetryStep(step: RetryStep, recording: Awaited<ReturnType<typeof 
   return null;
 }
 
-export async function POST(
+async function handlePOST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -75,6 +76,8 @@ export async function POST(
     const latest = await getRecordingById(id);
     return NextResponse.json(latest ?? inProgress);
   } catch (error) {
+    const unavailable = storageFailure(error);
+    if (unavailable) return unavailable;
     return NextResponse.json(
       {
         error: error instanceof Error ? error.message : "Retry failed",
@@ -83,3 +86,5 @@ export async function POST(
     );
   }
 }
+
+export const POST = withStorageResponse(handlePOST);

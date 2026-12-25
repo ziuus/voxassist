@@ -7,7 +7,7 @@ import { useTheme } from "next-themes";
 import { UserMenu } from "./UserMenu";
 import { useEffect, useState } from "react";
 
-export default function Navigation() {
+export default function Navigation({ isDemoMode }: { isDemoMode: boolean }) {
   const pathname = usePathname();
   const { data: session, status } = useSession();
   const { theme, setTheme } = useTheme();
@@ -19,7 +19,6 @@ export default function Navigation() {
 
   const isLandingPage = pathname === "/";
   const isLoggedIn = status === "authenticated";
-  const isDemoMode = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
   const showFullNav = isLoggedIn || isDemoMode;
 
   // Show full nav only when logged in or in demo mode
@@ -66,7 +65,7 @@ export default function Navigation() {
                 VoxAssist
               </span>
               <span className="hidden sm:block text-xs text-slate-500 dark:text-slate-400">
-                AI Medical Voice Assistant
+                Voice-to-notes research prototype
               </span>
             </div>
           </Link>
@@ -86,7 +85,7 @@ export default function Navigation() {
                 </Link>
               ))}
             </div>
-            <UserMenu />
+            <UserMenu isDemoMode={isDemoMode} />
             {mounted && (
               <button
                 onClick={() => setTheme(theme === "dark" ? "light" : "dark")}

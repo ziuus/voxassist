@@ -1,3 +1,4 @@
+import { storageFailure, withStorageResponse } from "@/lib/storageResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { getRecordingById, saveRecording } from "@/lib/storage";
 import { enqueueRecordingJob, shouldUseJobQueue } from "@/lib/queue";
@@ -5,7 +6,7 @@ import { processTranscriptionJob } from "@/lib/recordingJobs";
 
 export const runtime = "nodejs";
 
-export async function POST(
+async function handlePOST(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -49,8 +50,12 @@ export async function POST(
     const updated = await getRecordingById(id);
     return NextResponse.json(updated ?? inProgress);
   } catch (error) {
+    const unavailable = storageFailure(error);
+    if (unavailable) return unavailable;
     const errorMessage =
       error instanceof Error ? error.message : "Transcription failed";
     return NextResponse.json({ error: errorMessage }, { status: 500 });
   }
 }
+
+export const POST = withStorageResponse(handlePOST);

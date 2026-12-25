@@ -1,55 +1,31 @@
-# 🎙️ VoxAssist
+# VoxAssist
 
-> **Agentic Medical Intelligence — Transforming doctor-patient conversations into structured, HIPAA-hardened clinical intelligence.**
+Experimental voice-to-structured-notes prototype built with Next.js, Supabase, and optional AI providers.
 
-VoxAssist is a world-class, agentic voice assistant designed for medical professionals. It leverages **Gemini-2.0** to transcribe consultations, generate deep clinical reports, and provide a **RAG-powered chat** interface for querying patient history with zero latency.
+**Research software only.** VoxAssist is not validated for clinical use, certified HIPAA-compliant, or safe for handling patient records. Do not enter actual patient names, medical details, audio, or other sensitive information. Generated notes and chatbot responses may be incorrect; they must not be used for diagnosis, treatment, billing, or clinical decisions.
 
-> Building this in the open — if it saves you time, a star helps others find it.
-> Found a bug, or have an idea? [Open an issue](https://github.com/ziuus/voxassist/issues).
-> Questions and ideas? Say hello in [Discussions](https://github.com/ziuus/voxassist/discussions).
-> Bug reports and clinical workflow ideas welcome.
+The repository contains experimental recording, file-upload, transcription, report-template, and retrieval/chat features. Some audio/transcript processing can send data to external AI providers if configured. Existing database RLS schema is not evidence that application-layer authentication, access isolation, encryption, retention, or other compliance controls are complete.
 
-## ⚡ Core Capabilities
+## Local synthetic demo (no provider credentials needed)
 
-- **Agentic RAG Chat**: "Ask Dr. Vox" — Query thousands of past recordings and reports using neural retrieval and clinical synthesis.
-- **Cinematic UI/UX**: A high-performance, glassmorphic dashboard built on **Antigravity Master UI** principles with GSAP kinetic physics.
-- **HIPAA-Hardened Infrastructure**: Fully migrated to **Supabase** with strict Row-Level Security (RLS) and end-to-end encrypted pathways.
-- **Template-Aware AI**: Dynamically generates SOAP notes and medical reports based on custom, user-defined clinical templates.
-- **Multi-Modal Audio**: High-fidelity support for live recording and file uploads (MP3, WAV, M4A, etc.) with browser-based fallback.
+1. Install dependencies: `pnpm install --frozen-lockfile`.
+2. Set `NEXT_PUBLIC_DEMO_MODE=true` and `PROD=false` in `.env.local`.
+3. Leave AI provider keys unset for the synthetic demo.
+4. Run `pnpm dev` and open the local application.
 
-## 🛠 Tech Stack
+Only fictional examples are appropriate. Demo records, templates, and local uploads are isolated under `data/demo/`, gitignored, and not automatically imported from legacy files. The first demo recording-store access initializes a labeled fictional staff scheduling note; deleting all records leaves the store empty. Outside explicit demo mode, missing recordings/template backend configuration produces an unavailable response rather than silently reading or writing local demo data. Setting `PROD=true` or running with `NODE_ENV=production` disables demo mode even when the demo flag is supplied. Never deploy or share a demo with sensitive data.
 
-- **Framework**: Next.js 16 (App Router)
-- **Styling**: Tailwind CSS v4 + Antigravity Master UI (Custom CSS Modules)
-- **Database**: Supabase (PostgreSQL + RLS)
-- **Intelligence**: Google Gemini-2.0 (Primary) / OpenAI (Fallback)
-- **Motion**: GSAP + Lenis Smooth Scroll
-- **ORM**: Prisma (for legacy/management tasks)
+## Experimental backend setup
 
-## 🚀 Getting Started
+The Supabase schema is in `supabase_voxassist_schema.sql`. Configuration alone does not make this a secure deployment. Do not connect a real clinic database or upload real patient data. Test using isolated fictional fixtures only.
 
-1. **Clone & Install**:
-   ```bash
-   npm install
-   ```
+## Development checks
 
-2. **Configure Environment**:
-   Create a `.env.local` and provide your **Supabase** and **Gemini API** credentials.
+`pnpm test` runs the repository's unit/regression tests without external provider calls. Live integration tests are explicitly opt-in and may incur costs; they were not used to validate this prototype. Further work is required before any real-world release:
 
-3. **Database Setup**:
-   Apply the HIPAA-hardened schema found in `supabase_voxassist_schema.sql` to your Supabase project.
+- authenticate and authorize every recording, audio, report, events, retry, chat, and live-token endpoint;
+- enforce request-scoped user ownership in persistence and prevent client mutation of owner/storage keys;
+- verify anonymous and cross-user denial with separate synthetic users, including queued jobs and signed audio URLs;
+- implement consent, audited data handling, retention/deletion, provider privacy controls, and independent security/compliance review.
 
-4. **Run Development**:
-   ```bash
-   npm run dev
-   ```
-
-## 📂 Project Structure
-
-- `src/app/chat`: Agentic RAG interface.
-- `src/app/recordings`: Audio processing and report generation logic.
-- `src/app/settings/report-templates`: Custom clinical template management.
-- `src/lib/storage.ts`: Supabase-backed persistence layer.
-
----
-*VoxAssist: Neural Infrastructure for the Modern Clinic.*
+Feedback on non-sensitive administrative workflows is welcome through GitHub issues. Never include real patient information, recordings, credentials, or private data.

@@ -2,17 +2,31 @@ import { Recording } from "./types";
 import { getSupabase } from "./supabase";
 import { getRuntimeConfig } from "./env";
 import * as local from "./localStorage";
+import { StorageUnavailableError } from "./storageSafety";
 
 function useLocal(): boolean {
-  const config = getRuntimeConfig();
-  return config.demoMode || config.persistenceMode === "jsonfile" || config.forceLocalStorage;
+  return getRuntimeConfig().demoMode;
+}
+
+function requireBackend() {
+  let supabase;
+  try {
+    supabase = getSupabase();
+  } catch {
+    throw new StorageUnavailableError();
+  }
+  if (!supabase) throw new StorageUnavailableError();
+  return supabase;
+}
+
+export function assertRecordingStorageAvailable(): void {
+  if (!useLocal()) requireBackend();
 }
 
 export async function getAllRecordings(): Promise<Recording[]> {
   if (useLocal()) return local.getAllRecordings();
 
-  const supabase = getSupabase();
-  if (!supabase) return local.getAllRecordings();
+  const supabase = requireBackend();
 
   const { data, error } = await supabase
     .from('recordings')
@@ -20,8 +34,7 @@ export async function getAllRecordings(): Promise<Recording[]> {
     .order('created_at', { ascending: false });
 
   if (error) {
-    console.error("Supabase Error:", error);
-    return [];
+    throw new StorageUnavailableError();
   }
 
   return (data || []).map(mapSupabaseRecording);
@@ -30,18 +43,16 @@ export async function getAllRecordings(): Promise<Recording[]> {
 export async function getRecordingById(id: string): Promise<Recording | null> {
   if (useLocal()) return local.getRecordingById(id);
 
-  const supabase = getSupabase();
-  if (!supabase) return local.getRecordingById(id);
+  const supabase = requireBackend();
 
   const { data, error } = await supabase
     .from('recordings')
     .select('*')
     .eq('external_id', id)
-    .single();
+    .maybeSingle();
 
   if (error) {
-    console.error("Supabase Error:", error);
-    return null;
+    throw new StorageUnavailableError();
   }
 
   return data ? mapSupabaseRecording(data) : null;
@@ -55,8 +66,7 @@ export async function searchRecordings(params: {
 }): Promise<Recording[]> {
   if (useLocal()) return local.searchRecordings(params);
 
-  const supabase = getSupabase();
-  if (!supabase) return local.searchRecordings(params);
+  const supabase = requireBackend();
 
   let query = supabase.from('recordings').select('*');
 
@@ -75,8 +85,7 @@ export async function searchRecordings(params: {
     .limit(params.limit || 5);
 
   if (error) {
-    console.error("Supabase Search Error:", error);
-    return [];
+    throw new StorageUnavailableError();
   }
 
   return (data || []).map(mapSupabaseRecording);
@@ -88,11 +97,7 @@ export async function saveRecording(recording: Recording): Promise<void> {
     return;
   }
 
-  const supabase = getSupabase();
-  if (!supabase) {
-    await local.updateRecording(recording.id, recording);
-    return;
-  }
+  const supabase = requireBackend();
 
   const { data: { session } } = await supabase.auth.getSession();
   
@@ -120,22 +125,22 @@ export async function saveRecording(recording: Recording): Promise<void> {
     .upsert(payload, { onConflict: 'external_id' });
 
   if (error) {
-    throw new Error(`Failed to save recording to Supabase: ${error.message}`);
+    throw new StorageUnavailableError();
   }
 }
 
 export async function deleteRecording(id: string): Promise<boolean> {
   if (useLocal()) return local.deleteRecording(id);
 
-  const supabase = getSupabase();
-  if (!supabase) return local.deleteRecording(id);
+  const supabase = requireBackend();
 
   const { error } = await supabase
     .from('recordings')
     .delete()
     .eq('external_id', id);
 
-  return !error;
+  if (error) throw new StorageUnavailableError();
+  return true;
 }
 
 function mapSupabaseRecording(raw: any): Recording {

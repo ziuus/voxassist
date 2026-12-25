@@ -5,13 +5,10 @@ import { createSetupMessage, createRealtimeInputChunk } from "../lib/geminiLiveA
 
 describe("Live API Integration with Real Google Credentials", () => {
   const config = getRuntimeConfig();
-  const apiKey = config.googleApiKey;
+  const apiKey = process.env.VOXASSIST_RUN_LIVE_TESTS === "true" ? config.googleApiKey : undefined;
 
-  it("mints an ephemeral live token from Google AI Studio", async () => {
-    if (!apiKey) {
-      console.log("Skipping live integration test: GOOGLE_API_KEY not configured");
-      return;
-    }
+  it("mints an ephemeral live token from Google AI Studio", { skip: !apiKey }, async () => {
+    assert.ok(apiKey);
 
     const tokenRes = await fetch(
       "https://generativelanguage.googleapis.com/v1beta/auth_tokens",
@@ -30,8 +27,8 @@ describe("Live API Integration with Real Google Credentials", () => {
     assert.ok(data.name && data.name.startsWith("auth_tokens/"));
   });
 
-  it("establishes a live bidirectional WebSocket session with Google GenerativeService", async () => {
-    if (!apiKey) return;
+  it("establishes a live bidirectional WebSocket session with Google GenerativeService", { skip: !apiKey }, async () => {
+    assert.ok(apiKey);
 
     // 1. Mint token
     const tokenRes = await fetch(
@@ -86,8 +83,8 @@ describe("Live API Integration with Real Google Credentials", () => {
     assert.equal(setupAck, true);
   });
 
-  it("verifies gemini-3.5-transcribe model accessibility", async () => {
-    if (!apiKey) return;
+  it("verifies gemini-3.5-transcribe model accessibility", { skip: !apiKey }, async () => {
+    assert.ok(apiKey);
 
     // Create minimal 0.1s WAV audio at 16kHz
     const sampleRate = 16000;

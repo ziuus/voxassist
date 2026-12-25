@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -6,6 +9,19 @@ import {
   executeChatTurn,
 } from "../lib/assistant";
 import { Recording } from "../lib/types";
+
+const previousDirectory = process.cwd();
+const fixtureDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "voxassist-test-"));
+process.chdir(fixtureDirectory);
+process.env.PROD = "false";
+process.env.NEXT_PUBLIC_DEMO_MODE = "true";
+for (const name of ["GOOGLE_API_KEY", "GEMINI_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY", "OPENAI_API_KEY"]) {
+  delete process.env[name];
+}
+test.after(() => {
+  process.chdir(previousDirectory);
+  fs.rmSync(fixtureDirectory, { recursive: true, force: true });
+});
 
 test("AI Assistant & Clinical Intelligence", async (t) => {
   await t.test("extractClinicalIntent correctly identifies entities and queries", () => {

@@ -1,3 +1,4 @@
+import { StorageUnavailableError } from "./storageSafety";
 import { Recording } from "./types";
 import { searchRecordings, getAllRecordings } from "./storage";
 import { getRuntimeConfig } from "./env";
@@ -220,13 +221,9 @@ export async function executeChatTurn(messages: { role: string; content: string 
         );
       }
     }
-  } catch (searchError) {
-    console.warn("[executeChatTurn] Recording search error, using all local recordings:", searchError);
-    try {
-      recordings = (await getAllRecordings()).slice(0, 3);
-    } catch {
-      recordings = [];
-    }
+  } catch {
+    // Do not hide unavailable storage by synthesizing an answer from unrelated local records.
+    throw new StorageUnavailableError();
   }
 
   const sources: AssistantSource[] = recordings.map((r) => ({
