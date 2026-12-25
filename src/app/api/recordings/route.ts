@@ -1,19 +1,19 @@
-import { withStorageResponse } from "@/lib/storageResponse";
+import { withRecordingAccess } from "@/lib/recordingAccess";
 import { NextRequest, NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
 import { getAllRecordings, assertRecordingStorageAvailable, saveRecording } from "@/lib/storage";
 import { Recording } from "@/lib/types";
-import { getAudioPlaybackUrl, saveAudioFile } from "@/lib/audioStorage";
+import { getAudioPlaybackUrl, saveAudioFile, isRecordingAudioKey } from "@/lib/audioStorage";
 
 export const runtime = "nodejs";
 
-async function handleGET() {
+async function handleGET(_request: NextRequest) {
   const recordings = await getAllRecordings();
 
   const withPlayback = await Promise.all(
     recordings.map(async (recording) => {
       const audioStorageKey = recording.audioStorageKey ?? recording.audioFileName;
-      if (!audioStorageKey) {
+      if (!audioStorageKey || !isRecordingAudioKey(recording.id, audioStorageKey)) {
         return recording;
       }
 
@@ -67,7 +67,7 @@ async function handlePOST(request: NextRequest) {
     updatedAt: now,
   };
 
-  await saveRecording(recording);
+  await saveRecording(recording, true);
 
   const response: Recording = {
     ...recording,
@@ -79,5 +79,5 @@ async function handlePOST(request: NextRequest) {
   return NextResponse.json(response, { status: 201 });
 }
 
-export const GET = withStorageResponse(handleGET);
-export const POST = withStorageResponse(handlePOST);
+export const GET = withRecordingAccess(handleGET);
+export const POST = withRecordingAccess(handlePOST);

@@ -1,4 +1,5 @@
-import { storageFailure, withStorageResponse } from "@/lib/storageResponse";
+import { storageFailure } from "@/lib/storageResponse";
+import { withRecordingAccess } from "@/lib/recordingAccess";
 import { NextRequest, NextResponse } from "next/server";
 import { getRecordingById, saveRecording } from "@/lib/storage";
 import { enqueueRecordingJob, shouldUseJobQueue } from "@/lib/queue";
@@ -58,4 +59,4 @@ async function handlePOST(
   }
 }
 
-export const POST = withStorageResponse(handlePOST);
+export const POST = withRecordingAccess(handlePOST, "disabled");

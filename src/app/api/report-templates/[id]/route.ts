@@ -1,3 +1,4 @@
+import { withRecordingAccess } from "@/lib/recordingAccess";
 import { storageFailure } from "@/lib/storageResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
@@ -39,7 +40,7 @@ type RouteContext = {
 };
 
 // GET: Retrieve a specific template
-export async function GET(req: NextRequest, context: RouteContext) {
+async function handleGET(req: NextRequest, context: RouteContext) {
   try {
     const { id } = await context.params;
     const template = await getTemplateById(id);
@@ -60,7 +61,7 @@ export async function GET(req: NextRequest, context: RouteContext) {
 }
 
 // PATCH: Update a template
-export async function PATCH(req: NextRequest, context: RouteContext) {
+async function handlePATCH(req: NextRequest, context: RouteContext) {
   try {
     const { id } = await context.params;
     const userId = await getUserId();
@@ -97,7 +98,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
 }
 
 // DELETE: Delete a template
-export async function DELETE(req: NextRequest, context: RouteContext) {
+async function handleDELETE(req: NextRequest, context: RouteContext) {
   try {
     const { id } = await context.params;
     const userId = await getUserId();
@@ -121,3 +122,7 @@ export async function DELETE(req: NextRequest, context: RouteContext) {
     );
   }
 }
+
+export const GET = withRecordingAccess(handleGET, "demo-only");
+export const PATCH = withRecordingAccess(handlePATCH, "demo-only");
+export const DELETE = withRecordingAccess(handleDELETE, "demo-only");

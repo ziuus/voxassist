@@ -1,8 +1,8 @@
-import { withStorageResponse } from "@/lib/storageResponse";
+import { withRecordingAccess } from "@/lib/recordingAccess";
 import fs from "fs/promises";
 import { NextRequest, NextResponse } from "next/server";
 import { getRecordingById } from "@/lib/storage";
-import { getAudioPlaybackUrl, getAudioStorageModeForDebug, getLocalAudioPath } from "@/lib/audioStorage";
+import { getAudioPlaybackUrl, getAudioStorageModeForDebug, getLocalAudioPath, isRecordingAudioKey } from "@/lib/audioStorage";
 
 export const runtime = "nodejs";
 
@@ -18,7 +18,7 @@ async function handleGET(
   }
 
   const audioStorageKey = recording.audioStorageKey ?? recording.audioFileName;
-  if (!audioStorageKey) {
+  if (!audioStorageKey || !isRecordingAudioKey(recording.id, audioStorageKey)) {
     return NextResponse.json({ error: "No audio file available" }, { status: 404 });
   }
 
@@ -45,4 +45,4 @@ async function handleGET(
   return NextResponse.redirect(signedPlaybackUrl, { status: 307 });
 }
 
-export const GET = withStorageResponse(handleGET);
+export const GET = withRecordingAccess(handleGET);

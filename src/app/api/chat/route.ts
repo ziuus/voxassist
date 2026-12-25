@@ -1,8 +1,9 @@
+import { withRecordingAccess } from "@/lib/recordingAccess";
 import { NextRequest, NextResponse } from "next/server";
 import { storageFailure } from "@/lib/storageResponse";
 import { executeChatTurn } from "@/lib/assistant";
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const body = await req.json();
     const messages = body.messages;
@@ -33,3 +34,5 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const POST = withRecordingAccess(handlePOST, "demo-only");

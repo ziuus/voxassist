@@ -1,3 +1,4 @@
+import { withRecordingAccess } from "@/lib/recordingAccess";
 import { storageFailure } from "@/lib/storageResponse";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
@@ -34,7 +35,7 @@ async function getUserId(): Promise<string | null> {
 }
 
 // GET: List all templates (supports ?default=true)
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   try {
     const userId = await getUserId();
     const url = new URL(req.url);
@@ -54,7 +55,7 @@ export async function GET(req: NextRequest) {
 }
 
 // POST: Create a new template
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   try {
     const userId = await getUserId();
     const body = await req.json();
@@ -92,3 +93,6 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+export const GET = withRecordingAccess(handleGET, "demo-only");
+export const POST = withRecordingAccess(handlePOST, "demo-only");

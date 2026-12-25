@@ -27,23 +27,24 @@ test("recording API isolates synthetic demo storage and fails closed", async (t)
   process.env.DISABLE_MONGODB = "true";
 
   const url = "http://localhost/api/recordings";
-  const req = new NextRequest(url);
+  const headers = { authorization: "Bearer synthetic-storage-test" };
+  const req = new NextRequest(url, { headers });
   const create = () => {
     const formData = new FormData();
     formData.set("title", "[SYNTHETIC] Staff reminder");
     formData.set("transcript", "Fictional reminder to reserve the training room.");
-    return POST(new NextRequest(url, { method: "POST", body: formData }));
+    return POST(new NextRequest(url, { headers, method: "POST", body: formData }));
   };
   const context = { params: Promise.resolve({ id: "demo-fictional-admin-01" }) };
 
   await t.test("missing backend does not initialize or read local data, even with legacy local flags", async () => {
-    assert.equal((await GET()).status, 503);
+    assert.equal((await GET(req)).status, 503);
     assert.equal((await create()).status, 503);
     assert.equal((await getRecord(req, context)).status, 503);
-    assert.equal((await PATCH(new NextRequest(url, { method: "PATCH", body: "{}" }), context)).status, 503);
+    assert.equal((await PATCH(new NextRequest(url, { headers, method: "PATCH", body: "{}" }), context)).status, 503);
     assert.equal((await DELETE(req, context)).status, 503);
     assert.equal((await getAudio(req, context)).status, 503);
-    assert.equal((await chat(new NextRequest("http://localhost/api/chat", { method: "POST", body: JSON.stringify({ messages: [{ role: "user", content: "Fictional staff reminder" }] }) }))).status, 503);
+    assert.equal((await chat(new NextRequest("http://localhost/api/chat", { headers, method: "POST", body: JSON.stringify({ messages: [{ role: "user", content: "Fictional staff reminder" }] }) }))).status, 503);
     await assert.rejects(getAllTemplates(), StorageUnavailableError);
     await assert.rejects(createTemplate({ name: "Fictional template", fields: ["summary"] }), StorageUnavailableError);
     assert.throws(directDemoRead, StorageUnavailableError);
@@ -53,7 +54,7 @@ test("recording API isolates synthetic demo storage and fails closed", async (t)
     fs.mkdirSync("data");
     fs.writeFileSync("data/recordings.json", JSON.stringify([{ id: "legacy-sentinel", title: "Never import legacy data" }]));
     process.env.NEXT_PUBLIC_DEMO_MODE = "true";
-    const response = await GET();
+    const response = await GET(req);
     assert.equal(response.status, 200);
     const records = await response.json();
     assert.equal(records.length, 1);
@@ -65,7 +66,7 @@ test("recording API isolates synthetic demo storage and fails closed", async (t)
   });
   await t.test("deleting last record remains empty; create/read/delete flow works", async () => {
     assert.equal((await DELETE(req, context)).status, 200);
-    assert.deepEqual(await (await GET()).json(), []);
+    assert.deepEqual(await (await GET(req)).json(), []);
     assert.deepEqual(JSON.parse(fs.readFileSync("data/demo/recordings.json", "utf8")), []);
     assert.equal((await getRecord(req, context)).status, 404);
     const result = await create();
@@ -74,14 +75,14 @@ test("recording API isolates synthetic demo storage and fails closed", async (t)
     const next = { params: Promise.resolve({ id: created.id }) };
     assert.equal((await getRecord(req, next)).status, 200);
     assert.equal((await DELETE(req, next)).status, 200);
-    assert.deepEqual(await (await GET()).json(), []);
+    assert.deepEqual(await (await GET(req)).json(), []);
     assert.deepEqual(JSON.parse(fs.readFileSync("data/recordings.json", "utf8")), [{ id: "legacy-sentinel", title: "Never import legacy data" }]);
   });
   await t.test("production overrides the demo flag and leaves demo files unchanged", async () => {
     const snapshot = fs.readFileSync("data/demo/recordings.json", "utf8");
     process.env.PROD = "true";
     // Demo flag remains true; production must nevertheless reject fallback.
-    assert.equal((await GET()).status, 503);
+    assert.equal((await GET(req)).status, 503);
     assert.equal((await create()).status, 503);
     assert.throws(directDemoRead, StorageUnavailableError);
     assert.equal(fs.readFileSync("data/demo/recordings.json", "utf8"), snapshot);
@@ -90,7 +91,7 @@ test("recording API isolates synthetic demo storage and fails closed", async (t)
     const oldNodeEnv = process.env.NODE_ENV;
     Object.assign(process.env, { NODE_ENV: "production" });
     try {
-      assert.equal((await GET()).status, 503);
+      assert.equal((await GET(req)).status, 503);
     } finally {
       if (oldNodeEnv === undefined) Reflect.deleteProperty(process.env, "NODE_ENV");
       else Object.assign(process.env, { NODE_ENV: oldNodeEnv });
@@ -98,13 +99,13 @@ test("recording API isolates synthetic demo storage and fails closed", async (t)
     assert.equal(fs.readFileSync("data/demo/recordings.json", "utf8"), snapshot);
     process.env.PROD = "false";
     process.env.NEXT_PUBLIC_DEMO_MODE = "false";
-    assert.equal((await GET()).status, 503);
+    assert.equal((await GET(req)).status, 503);
     assert.equal(fs.readFileSync("data/demo/recordings.json", "utf8"), snapshot);
   });
   await t.test("corrupt demo store fails closed without replacing the file", async () => {
     process.env.NEXT_PUBLIC_DEMO_MODE = "true";
     fs.writeFileSync("data/demo/recordings.json", "invalid fixture file");
-    assert.equal((await GET()).status, 503);
+    assert.equal((await GET(req)).status, 503);
     assert.equal(fs.readFileSync("data/demo/recordings.json", "utf8"), "invalid fixture file");
   });
 });

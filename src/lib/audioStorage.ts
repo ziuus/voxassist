@@ -22,6 +22,14 @@ function localUploadsDir() {
 export function getLocalAudioPath(key: string) {
   return path.join(localUploadsDir(), path.basename(key));
 }
+export function isRecordingAudioKey(id: string, key: string): boolean {
+  if (getRuntimeConfig().demoMode) return true;
+  // Keys minted by saveAudioFile use a per-record namespace; reject legacy or foreign paths.
+  return /^[0-9a-f-]{36}$/i.test(id) &&
+    key.startsWith("recordings/" + id + "/" + id + ".") &&
+    /^\.[a-z0-9]{1,10}$/i.test(key.slice(("recordings/" + id + "/" + id).length));
+}
+
 const PRESIGNED_URL_TTL_SECONDS = 60 * 30;
 
 type StorageMode = "local" | "s3";
@@ -107,6 +115,7 @@ export async function saveAudioFile(
   audioFile: File
 ): Promise<StoredAudio> {
   const ext = getExtension(audioFile);
+  if (!/^\.[a-z0-9]{1,10}$/i.test(ext)) throw new StorageUnavailableError();
   const audioFileName = `${recordingId}${ext}`;
   const audioStorageKey = getAudioStorageKey(recordingId, audioFileName);
   const audioBuffer = Buffer.from(await audioFile.arrayBuffer());
