@@ -10,13 +10,13 @@ type Message = {
   content: string;
   sources?: { id: string; title: string; patientName?: string; date?: string }[];
   provider?: string;
+  providerStatus?: "success" | "local" | "degraded" | "unavailable";
 };
 
 const QUICK_PROMPTS = [
-  "Summarize Priya Sharma's consultations",
-  "What were the findings for headache and dizziness?",
-  "List prescribed medications and treatment plans",
-  "What ICD-10 and CPT billing codes were assigned?",
+  "Summarize the fictional staff handover",
+  "What scheduling reminders were recorded?",
+  "Show the training room note",
 ];
 
 export default function ChatPage() {
@@ -26,7 +26,7 @@ export default function ChatPage() {
       id: "init",
       role: "assistant",
       content:
-        "Hello, I am Dr. Vox, your clinical AI assistant. I have indexed your consultation recordings and structured medical reports.\n\nAsk about patient history, clinical findings, diagnoses, medications, or billing codes.",
+        "VoxAssist research prototype. Use fictional administrative notes only; do not enter real patient information or request clinical advice.",
     },
   ]);
   const [loading, setLoading] = useState(false);
@@ -65,18 +65,20 @@ export default function ChatPage() {
         {
           id: (Date.now() + 1).toString(),
           role: "assistant",
-          content: data.content || "No response received.",
+          content: response.ok ? (data.content || "No response received.") : (data.error || "Chat is unavailable."),
           sources: data.sources || [],
           provider: data.provider,
+          providerStatus: response.ok ? data.providerStatus : "unavailable",
         },
       ]);
-    } catch (err: any) {
+    } catch {
       setMessages((prev) => [
         ...prev,
         {
           id: (Date.now() + 1).toString(),
           role: "assistant",
-          content: `Dr. Vox: Unable to complete request (${err.message}). Local fallback engaged.`,
+          content: "Chat is unavailable; no local or external answer was generated.",
+          providerStatus: "unavailable",
         },
       ]);
     } finally {
@@ -95,7 +97,7 @@ export default function ChatPage() {
         id: "init",
         role: "assistant",
         content:
-          "Chat reset. Ask me anything about your patients, consultation transcripts, or medical reports.",
+          "Chat reset. Ask about fictional administrative notes only.",
       },
     ]);
   };
@@ -108,10 +110,10 @@ export default function ChatPage() {
           <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
           <div>
             <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Dr. Vox Clinical Assistant
+              VoxAssist Research Chat
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Retrieval-Augmented Medical Intelligence & Records Synthesis
+              Fictional administrative note retrieval
             </p>
           </div>
         </div>
@@ -151,6 +153,11 @@ export default function ChatPage() {
                 </div>
                 <div className="text-sm leading-relaxed whitespace-pre-wrap font-sans space-y-2">
                   {msg.content}
+                  {msg.providerStatus && (
+                    <p role="status" className="text-xs font-medium mt-2">
+                      {msg.providerStatus === "degraded" ? "Degraded: external AI unavailable" : msg.providerStatus === "local" ? "Synthetic local demo" : msg.providerStatus === "unavailable" ? "Chat unavailable" : "External AI response"}
+                    </p>
+                  )}
                 </div>
 
                 {msg.sources && msg.sources.length > 0 && (
@@ -182,7 +189,7 @@ export default function ChatPage() {
           >
             <div className="bg-slate-100 dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 rounded-2xl px-4 py-3 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
               <div className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-              <span>Analyzing medical records & synthesizing response...</span>
+              <span>Processing fictional note query...</span>
             </div>
           </motion.div>
         )}
@@ -213,7 +220,7 @@ export default function ChatPage() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             disabled={loading}
-            placeholder="Ask Dr. Vox about patients, symptoms, diagnoses, or medications..."
+            placeholder="Ask about fictional staff notes..."
             className="w-full rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 px-5 py-3.5 pr-24 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 transition shadow-2xs"
           />
           <button
@@ -225,7 +232,7 @@ export default function ChatPage() {
           </button>
         </form>
         <div className="mt-2 text-center text-[10px] text-slate-400 dark:text-slate-500">
-          Dr. Vox synthesized responses are for clinical assistance only. Always verify patient data.
+          Research prototype only. Do not enter real patient information or use for clinical decisions.
         </div>
       </div>
     </div>

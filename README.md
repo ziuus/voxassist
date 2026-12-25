@@ -25,6 +25,10 @@ Chat, report templates, live-token/live-chunk, events, transcription, retry and 
 
 The Supabase schema is in `supabase_voxassist_schema.sql`. Configuration alone does not make this a secure deployment. Do not connect a real clinic database or upload real patient data. Test using isolated fictional fixtures only.
 
+## Experimental provider configuration
+
+Google lists `gemini-2.0-flash` as shut down June 1, 2026, and recommends `gemini-3.6-flash` ([Gemini API deprecations](https://ai.google.dev/gemini-api/docs/deprecations#gemini-2.0-models), checked 2026-12-25). The future chat adapter honors `AI_PROVIDER` and the selected provider's `GOOGLE_MODEL`, `OPENAI_MODEL`, or explicit `GROQ_MODEL`. Missing config, retired model, empty response or provider failure results in an explicitly degraded local-only response, never a silent cross-vendor retry. Demo mode never makes provider calls, and normal chat remains blocked as described above. Model availability and provider behavior have only been tested with mocks, not real credentials.
+
 ## Development checks
 
 `pnpm test` runs the repository's unit/regression tests without external provider calls. Live integration tests are explicitly opt-in and may incur costs; they were not used to validate this prototype. Further work is required before any real-world release:

@@ -2,7 +2,9 @@ import { StorageUnavailableError } from "./storageSafety";
 import { Recording } from "./types";
 import { searchRecordings, getAllRecordings } from "./storage";
 import { getRuntimeConfig } from "./env";
-import { getGoogleClient, getOpenAIClient, extractJsonObject } from "./openai";
+import { getGoogleClient } from "./openai";
+import OpenAI from "openai";
+import { runChatProvider, type ChatDegradation } from "./chatProvider";
 
 export interface AssistantSource {
   id: string;
@@ -16,6 +18,10 @@ export interface AssistantResponse {
   content: string;
   sources: AssistantSource[];
   provider: "gemini" | "openai" | "groq" | "local-deterministic";
+  providerStatus: "success" | "local" | "degraded";
+  requestedProvider?: string;
+  model?: string;
+  degradationReason?: ChatDegradation;
 }
 
 /**
@@ -233,91 +239,64 @@ export async function executeChatTurn(messages: { role: string; content: string 
     date: r.date,
   }));
 
-  // Step 2: Try LLM Synthesis if configured
-  if (!config.demoMode && config.googleApiKey) {
-    try {
-      const client = getGoogleClient();
-      const model = client.getGenerativeModel({ model: "gemini-2.0-flash" });
-
-      const contextText = recordings.map((r) => `
-[Encounter: ${r.title}]
+  // This path remains disabled in normal-mode routes until ownership and provider
+  // policy are independently verified. Demo always uses deterministic local notes.
+  const contextText = recordings.map((r) => `[Encounter: ${r.title}]
 Date: ${r.date}
-Patient: ${r.patientName || "Unknown"}
 Transcript: ${r.transcript?.slice(0, 600) || "N/A"}
-Report: ${JSON.stringify(r.report || {})}
-`).join("\n---\n");
+Report: ${JSON.stringify(r.report || {})}`).join("\n---\n");
+  const prompt = `Experimental administrative note retrieval only. Summarize only facts explicitly present in the fictional notes. Never make diagnoses, treatment recommendations or billing decisions.
+Notes:
+${contextText || "[No matching notes]"}
+Question:
+${lastMessage}`;
 
-      const prompt = `You are Dr. Vox, a clinical AI assistant and medical records retrieval specialist.
-Analyze the user's question and use the provided patient records context to respond clearly, professionally, and concisely in clinical format.
-If the information is not in the records, state that clearly and offer relevant clinical guidance.
+  const openAiCompatible = async (provider: "openai" | "groq", model: string, text: string) => {
+    // Pin the selected vendor's endpoint; do not reuse a client cached for another provider.
+    const client = new OpenAI({
+      apiKey: config.openaiApiKey,
+      baseURL: provider === "groq" ? "https://api.groq.com/openai/v1" : "https://api.openai.com/v1",
+    });
+    const completion = await client.chat.completions.create({
+      model,
+      messages: [{ role: "user", content: text }],
+    });
+    return completion.choices[0]?.message?.content;
+  };
+  const result = await runChatProvider({
+    demoMode: config.demoMode,
+    requestedProvider: process.env.AI_PROVIDER,
+    googleConfigured: Boolean(config.googleApiKey),
+    openaiConfigured: Boolean(config.openaiApiKey),
+    googleModel: process.env.GOOGLE_MODEL,
+    openaiModel: process.env.OPENAI_MODEL,
+    groqModel: process.env.GROQ_MODEL,
+  }, prompt, {
+    gemini: async (model, text) => {
+      const response = await getGoogleClient().getGenerativeModel({ model }).generateContent(text);
+      return response.response.text();
+    },
+    openai: (model, text) => openAiCompatible("openai", model, text),
+    groq: (model, text) => openAiCompatible("groq", model, text),
+  });
 
-Clinical Context:
-${contextText || "[No specific records match the query]"}
-
-User Query:
-${lastMessage}
-
-Clinical Response:`;
-
-      const result = await model.generateContent(prompt);
-      const text = result.response.text();
-      if (text && text.trim()) {
-        return {
-          role: "assistant",
-          content: text.trim(),
-          sources,
-          provider: "gemini",
-        };
-      }
-    } catch (geminiError: any) {
-      console.warn("[executeChatTurn] Gemini API failed, falling back to local synthesis:", geminiError?.message || geminiError);
-    }
-  } else if (!config.demoMode && config.openaiApiKey) {
-    try {
-      const client = getOpenAIClient();
-      const contextText = recordings.map((r) => `
-[Encounter: ${r.title}]
-Date: ${r.date}
-Patient: ${r.patientName || "Unknown"}
-Transcript: ${r.transcript?.slice(0, 600) || "N/A"}
-Report: ${JSON.stringify(r.report || {})}
-`).join("\n---\n");
-
-      const completion = await client.chat.completions.create({
-        model: "gpt-4o-mini",
-        messages: [
-          {
-            role: "system",
-            content: "You are Dr. Vox, a clinical AI assistant. Answer queries using the provided records context in concise clinical markdown.",
-          },
-          {
-            role: "user",
-            content: `Context:\n${contextText}\n\nQuery:\n${lastMessage}`,
-          },
-        ],
-        temperature: 0.2,
-      });
-
-      const text = completion.choices[0]?.message?.content;
-      if (text && text.trim()) {
-        return {
-          role: "assistant",
-          content: text.trim(),
-          sources,
-          provider: "openai",
-        };
-      }
-    } catch (openAiError: any) {
-      console.warn("[executeChatTurn] OpenAI API failed, falling back to local synthesis:", openAiError?.message || openAiError);
-    }
+  if (result.status === "success") {
+    return {
+      role: "assistant", content: result.text, sources, provider: result.provider,
+      model: result.model, providerStatus: "success",
+    };
   }
 
   // Step 3: Pure Deterministic Local Synthesis
   const localResult = synthesizeLocalClinicalResponse(lastMessage, recordings);
   return {
     role: "assistant",
-    content: localResult.content,
+    content: result.status === "degraded"
+      ? "External provider unavailable. Showing only a deterministic local summary; no external AI answer was generated.\n\n" + localResult.content
+      : localResult.content,
     sources: localResult.sources,
     provider: "local-deterministic",
+    providerStatus: result.status,
+    ...(result.status === "degraded" ? { requestedProvider: result.requestedProvider, model: result.model, degradationReason: result.reason } : {}),
   };
 }

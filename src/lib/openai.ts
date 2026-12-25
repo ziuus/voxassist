@@ -4,6 +4,7 @@ import path from "path";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { MedicalReport } from "./types";
 import { getRuntimeConfig, AiProvider } from "./env";
+import { resolveGoogleModel, isRetiredGoogleModel } from "./googleModel";
 
 let _client: OpenAI | null = null;
 let _googleClient: GoogleGenerativeAI | null = null;
@@ -73,7 +74,7 @@ export function getGoogleClient(): GoogleGenerativeAI {
   if (_googleClient) return _googleClient;
 
   ensureAiConfigured("google");
-  const apiKey = process.env.GOOGLE_API_KEY as string;
+  const apiKey = getRuntimeConfig().googleApiKey as string;
   _googleClient = new GoogleGenerativeAI(apiKey);
   return _googleClient;
 }
@@ -293,7 +294,8 @@ async function generateReportWithGoogle(
   templateFields?: string[]
 ): Promise<MedicalReport> {
   const client = getGoogleClient();
-  const model = process.env.GOOGLE_MODEL ?? "gemini-2.0-flash";
+  const model = resolveGoogleModel(process.env.GOOGLE_MODEL);
+  if (isRetiredGoogleModel(model)) throw new Error("Configured Google model has been retired.");
   const today = new Date().toISOString().split("T")[0];
 
   const genModel = client.getGenerativeModel({ model });
