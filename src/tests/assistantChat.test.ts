@@ -88,6 +88,20 @@ test("AI Assistant & Clinical Intelligence", async (t) => {
     assert.equal(chatResponse.role, "assistant");
     assert.ok(chatResponse.content.length > 0);
     assert.ok(Array.isArray(chatResponse.sources));
-    assert.ok(chatResponse.provider);
+    assert.equal(chatResponse.provider, "local-deterministic");
+    assert.equal(chatResponse.providerStatus, "local");
+  });
+  await t.test("synthetic demo never invokes a provider even when keys are configured", async (sub) => {
+    process.env.GOOGLE_API_KEY = "synthetic-key-not-real";
+    process.env.OPENAI_API_KEY = "synthetic-key-not-real";
+    const fetchMock = sub.mock.method(globalThis, "fetch", async () => {
+      assert.fail("no network permitted in the synthetic demo");
+    });
+    const response = await executeChatTurn([{ role: "user", content: "Summarize fictional staff handover" }]);
+    assert.equal(response.providerStatus, "local");
+    assert.equal(response.provider, "local-deterministic");
+    assert.equal(fetchMock.mock.callCount(), 0);
+    delete process.env.GOOGLE_API_KEY;
+    delete process.env.OPENAI_API_KEY;
   });
 });

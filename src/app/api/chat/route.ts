@@ -17,20 +17,20 @@ async function handlePOST(req: NextRequest) {
 
     const response = await executeChatTurn(messages);
     return NextResponse.json(response);
-  } catch (error: any) {
+  } catch (error) {
     const unavailable = storageFailure(error);
     if (unavailable) return unavailable;
-    console.error("[POST /api/chat] Error:", error);
+    console.error("[POST /api/chat] Unavailable");
     return NextResponse.json(
       {
         role: "assistant",
         content:
           "Dr. Vox encountered an unexpected error processing your query. Please verify that your system is running and try again.",
         sources: [],
-        provider: "local-deterministic",
-        error: error?.message || "Internal error",
+        providerStatus: "unavailable",
+        error: "Unable to complete chat request",
       },
-      { status: 200 } // Gracefully return 200 with fallback content so chat UI never crashes!
+      { status: 500 }
     );
   }
 }
