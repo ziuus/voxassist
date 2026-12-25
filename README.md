@@ -1,5 +1,7 @@
 # VoxAssist — public waitlist only
 
+[Request early access](https://voxassist-vert.vercel.app/) to the invite-only, nonclinical research prototype for routine clinic administration.
+
 This branch is a deliberately small **invite-only public landing**, not a release of the clinical-adjacent prototype. The existing original application source is preserved byte-for-byte under `prototype-src/` and maintenance scripts under `prototype-scripts/`; both are outside the routed app and excluded from TypeScript build. Main/prototype history and the seven draft safety PRs remain reviewable. No prototype route, NextAuth sign-in/session handling, audio, recording or provider execution is part of the public runtime. The old prototype README in `prototype-docs/` is historical and is not a compliance claim.
 
 The public app has only the landing and POST `/api/waitlist`. A server proxy denies every other path except explicitly named static assets and the migration-only service worker. No NextAuth provider or clinical server code is imported at runtime. Existing session cookies or bearer tokens do not unlock a hidden API. Legacy Workbox caching is retired. The landing has no analytics, external fonts, microphone, camera, public signup list/count, login or clinical claims.
