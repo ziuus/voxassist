@@ -4,14 +4,10 @@
   "private": true,
   "scripts": {
     "dev": "next dev --webpack",
-    "build": "prisma generate && next build --webpack",
+    "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint \"src/**/*.{ts,tsx,js,jsx}\"",
-    "test": "tsx --test src/tests/*.test.ts",
-    "prisma:generate": "prisma generate",
-    "prisma:push": "prisma db push",
-    "migrate:recordings": "tsx scripts/migrateRecordingsToMongo.ts",
-    "worker:recordings": "tsx src/workers/recordingWorker.ts"
+    "test": "node --import tsx --test src/tests/*.test.ts"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.1",
