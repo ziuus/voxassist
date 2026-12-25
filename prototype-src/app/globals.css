@@ -1,0 +1,124 @@
+@import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Sora:wght@300;400;500;600;700&display=swap");
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --app-bg: #fdfcf9;
+  --app-ink: #0b1c2c;
+  --app-muted: #516074;
+  --app-surface: #ffffff;
+  --app-border: rgba(11, 28, 44, 0.08);
+  --app-accent: #0e7a73;
+  --app-accent-2: #b45f1a;
+  --app-accent-3: #1d4ed8;
+  --font-sans: "Sora", "Avenir Next", "Segoe UI", "Helvetica Neue", "Noto Sans", sans-serif;
+  --font-display: "Fraunces", "Iowan Old Style", "Palatino Linotype", "Palatino", serif;
+}
+
+.dark {
+  --app-bg: #000000;
+  --app-ink: #f0f4f8;
+  --app-muted: #94a3b8;
+  --app-surface: #0a0a0a;
+  --app-border: rgba(255, 255, 255, 0.05);
+  --app-accent: #68BA7F; /* Emerald Glow Protocol */
+  --app-accent-2: #2E6F40;
+  --app-accent-3: #10b981;
+}
+
+@layer base {
+  * {
+    border-color: var(--app-border);
+  }
+
+  html {
+    text-rendering: optimizeLegibility;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background: var(--app-bg);
+    color: var(--app-ink);
+    font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+    overflow-x: clip;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display), var(--font-sans), system-ui, -apple-system, sans-serif;
+    letter-spacing: -0.02em;
+  }
+
+  ::selection {
+    background: rgba(104, 186, 127, 0.25);
+  }
+}
+
+@layer utilities {
+  .app-bg {
+    background-image: radial-gradient(1200px circle at 10% -20%, rgba(14, 122, 115, 0.15), transparent 60%),
+      radial-gradient(900px circle at 105% 0%, rgba(29, 78, 216, 0.1), transparent 58%),
+      linear-gradient(180deg, #ffffff 0%, #fdfcf9 100%);
+  }
+
+  .dark .app-bg {
+    background-image: radial-gradient(1200px circle at 10% -20%, rgba(104, 186, 127, 0.1), transparent 60%),
+      radial-gradient(900px circle at 105% 0%, rgba(16, 185, 129, 0.05), transparent 58%),
+      linear-gradient(180deg, #000000 0%, #050505 100%);
+  }
+
+  .app-grid {
+    background-image: linear-gradient(var(--app-border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--app-border) 1px, transparent 1px);
+    background-size: 36px 36px;
+    mask-image: radial-gradient(circle at top, black 40%, transparent 78%);
+  }
+
+  .glass {
+    background: rgba(255, 255, 255, 0.75);
+    backdrop-filter: blur(24px) saturate(120%);
+    box-shadow: 0 24px 50px -32px rgba(11, 28, 44, 0.2);
+    border: 1px solid rgba(255, 255, 255, 0.5);
+  }
+
+  .dark .glass {
+    background: rgba(10, 10, 10, 0.7);
+    box-shadow: 0 24px 50px -32px rgba(0, 0, 0, 0.8);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+  }
+
+  .emerald-glow {
+    filter: drop-shadow(0 0 15px rgba(104, 186, 127, 0.3));
+  }
+
+  .text-glow {
+    text-shadow: 0 0 20px rgba(104, 186, 127, 0.4);
+  }
+
+  .cinematic-grid {
+    background-image: radial-gradient(circle at 25% 15%, rgba(104, 186, 127, 0.05), transparent 45%),
+      radial-gradient(circle at 85% 10%, rgba(16, 185, 129, 0.03), transparent 40%),
+      linear-gradient(var(--app-border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--app-border) 1px, transparent 1px);
+    background-size: auto, auto, 36px 36px, 36px 36px;
+  }
+
+  .depth-tilt {
+    transform-style: preserve-3d;
+    perspective: 1100px;
+  }
+
+  .float-slow {
+    animation: floatSlow 14s ease-in-out infinite;
+  }
+
+  .float-delay {
+    animation: floatSlow 16s ease-in-out infinite;
+    animation-delay: -6s;
+  }
+}
+
+@keyframes floatSlow {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -12px, 0); }
+}
