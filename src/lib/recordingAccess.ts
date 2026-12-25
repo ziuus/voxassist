@@ -85,7 +85,9 @@ export function withRecordingAccess<Args extends unknown[]>(
     try {
       if (getRuntimeConfig().demoMode) {
         if (mode === "disabled") throw new RecordingAccessError(503);
-        return await handler(request, ...args);
+        const response = await handler(request, ...args);
+        response.headers.set("Cache-Control", "no-store");
+        return response;
       }
       const actor = await authenticate(request);
       // Processing, chat and tokens need their own provider and job-ownership design.

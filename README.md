@@ -29,6 +29,12 @@ The Supabase schema is in `supabase_voxassist_schema.sql`. New audio objects use
 
 Google lists `gemini-2.0-flash` as shut down June 1, 2026, and recommends `gemini-3.6-flash` ([Gemini API deprecations](https://ai.google.dev/gemini-api/docs/deprecations#gemini-2.0-models), checked 2026-12-25). The future chat adapter honors `AI_PROVIDER` and the selected provider's `GOOGLE_MODEL`, `OPENAI_MODEL`, or explicit `GROQ_MODEL`. Missing config, retired model, empty response or provider failure results in an explicitly degraded local-only response, never a silent cross-vendor retry. Demo mode never makes provider calls, and normal chat remains blocked as described above. Model availability and provider behavior have only been tested with mocks, not real credentials.
 
+## Offline and cache privacy
+
+Offline/PWA caching is intentionally disabled. The previous generated Workbox worker cached API, page, audio and cross-origin responses. Builds no longer use `next-pwa`. The replacement `/sw.js` is a migration-only worker: it has no fetch handler, no precache and no cache writes, claims existing clients, removes the known legacy runtime caches and its exact-scope Workbox caches, then unregisters. If purge fails it stays inert and retries on the next reset message. The app attempts an update/cleanup when the matching root-scope worker exists and retries on reconnection. It never registers a new caching service worker. API/private-page responses and the worker script are configured no-store; audio responses and demo/authenticated recording route responses are also explicitly no-store.
+
+Already-offline clients using the old worker cannot be remotely purged while disconnected. Reconnect and reload (or manually clear site data/unregister the old worker) before relying on the migration. This change does not prove prior browser HTTP caches, downloaded files, or already-open pages have been erased, and does not claim real browser behavior until a synthetic browser test is performed. Offline authenticated records or signed audio are deliberately not supported.
+
 ## Development checks
 
 `pnpm test` runs the repository's unit/regression tests without external provider calls. Live integration tests are explicitly opt-in and may incur costs; they were not used to validate this prototype. Further work is required before any real-world release:
@@ -36,7 +42,7 @@ Google lists `gemini-2.0-flash` as shut down June 1, 2026, and recommends `gemin
 - migrate the browser login to verified Supabase Auth, or implement an independently reviewed identity linkage;
 - verify ownership and authorization using an isolated test database with actual RLS policies and audit the signed audio lifecycle; implement secure event, queued-job, chat, report-template and provider-token authorization before enabling these features;
 - validate actual audio content and bound uploads, provider use and rate limits; preserve complete deletion guarantees and audit history; test object-store policy and signed URL access independently;
-- replace default PWA runtime caching for API, account pages and cross-origin requests with a reviewed non-sensitive-only policy, purge prior private caches, and verify offline behavior;
+- independently verify the privacy migration worker and offline/browser HTTP behavior in a clean synthetic browser environment before considering any future offline functionality;
 - implement consent, audited data handling, retention/deletion, provider privacy controls, and independent security/compliance review.
 
 Feedback on non-sensitive administrative workflows is welcome through GitHub issues. Never include real patient information, recordings, credentials, or private data.

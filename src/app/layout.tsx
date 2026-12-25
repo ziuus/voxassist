@@ -3,6 +3,7 @@ import Navigation from "@/components/Navigation";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { AuthProvider } from "@/components/AuthProvider";
 import SmoothScroll from "@/components/SmoothScroll";
+import { ServiceWorkerPrivacyReset } from "@/components/ServiceWorkerPrivacyReset";
 import "./globals.css";
 import { getRuntimeConfig } from "@/lib/env";
 
@@ -33,6 +34,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body className="antialiased min-h-screen selection:bg-[#68BA7F]/30">
+        <ServiceWorkerPrivacyReset />
         <AuthProvider>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
           <SmoothScroll>
