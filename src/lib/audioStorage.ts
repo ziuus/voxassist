@@ -11,6 +11,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { getRuntimeConfig } from "./env";
 
 import { StorageUnavailableError } from "./storageSafety";
+import { requireRecordingActor } from "./recordingAccess";
 
 function localUploadsDir() {
   const config = getRuntimeConfig();
@@ -19,15 +20,46 @@ function localUploadsDir() {
     : path.join(process.cwd(), "data", "uploads");
 }
 
-export function getLocalAudioPath(key: string) {
-  return path.join(localUploadsDir(), path.basename(key));
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function recordingOwner(): string {
+  return getRuntimeConfig().demoMode ? "demo-user" : requireRecordingActor().id;
 }
+
+function isValidFilename(id: string, filename: string): boolean {
+  return UUID.test(id) && filename.startsWith(id + ".") &&
+    /^\.[a-z0-9]{1,10}$/.test(filename.slice(id.length));
+}
+
+/**
+ * Audio objects are bound to a verified actor as well as the record ID.
+ * A row under another owner (even if it reuses a deleted/orphaned record ID)
+ * cannot reference the former owner's object.
+ */
 export function isRecordingAudioKey(id: string, key: string): boolean {
-  if (getRuntimeConfig().demoMode) return true;
-  // Keys minted by saveAudioFile use a per-record namespace; reject legacy or foreign paths.
-  return /^[0-9a-f-]{36}$/i.test(id) &&
-    key.startsWith("recordings/" + id + "/" + id + ".") &&
-    /^\.[a-z0-9]{1,10}$/i.test(key.slice(("recordings/" + id + "/" + id).length));
+  const parts = key.split("/");
+  const demo = getRuntimeConfig().demoMode;
+  if (demo && parts.length === 3) {
+    return parts[0] === "recordings" && parts[1] === id && isValidFilename(id, parts[2]);
+  }
+  return parts.length === 4 && parts[0] === "recordings" &&
+    parts[1] === recordingOwner() && parts[2] === id && isValidFilename(id, parts[3]);
+}
+
+function assertAudioKey(key: string, recordingId?: string): string[] {
+  const parts = key.split("/");
+  const id = recordingId || (parts.length === 4 ? parts[2] : parts[1]);
+  if (!id || !isRecordingAudioKey(id, key)) throw new StorageUnavailableError();
+  return parts;
+}
+
+export function getLocalAudioPath(key: string) {
+  const parts = assertAudioKey(key);
+  if (getRuntimeConfig().demoMode && parts.length === 3) {
+    // Existing synthetic demo audio only; never imports legacy normal-mode files.
+    return path.join(localUploadsDir(), parts[2]);
+  }
+  return path.join(localUploadsDir(), parts[1], parts[2], parts[3]);
 }
 
 const PRESIGNED_URL_TTL_SECONDS = 60 * 30;
@@ -94,7 +126,7 @@ function getS3Client(): S3Client {
 }
 
 function getAudioStorageKey(recordingId: string, fileName: string): string {
-  return `recordings/${recordingId}/${fileName}`;
+  return `recordings/${recordingOwner()}/${recordingId}/${fileName}`;
 }
 
 function getExtension(file: File): string {
@@ -118,12 +150,14 @@ export async function saveAudioFile(
   if (!/^\.[a-z0-9]{1,10}$/i.test(ext)) throw new StorageUnavailableError();
   const audioFileName = `${recordingId}${ext}`;
   const audioStorageKey = getAudioStorageKey(recordingId, audioFileName);
+  assertAudioKey(audioStorageKey, recordingId);
   const audioBuffer = Buffer.from(await audioFile.arrayBuffer());
   const mode = getStorageMode();
 
   if (mode === "local") {
-    await fs.mkdir(localUploadsDir(), { recursive: true });
-    await fs.writeFile(path.join(localUploadsDir(), audioFileName), audioBuffer);
+    const target = getLocalAudioPath(audioStorageKey);
+    await fs.mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
+    await fs.writeFile(target, audioBuffer, { mode: 0o600, flag: "wx" });
 
     return {
       audioFileName,
@@ -153,14 +187,15 @@ export async function saveAudioFile(
 
 export async function deleteAudioFile(audioStorageKey?: string): Promise<void> {
   if (!audioStorageKey) return;
+  assertAudioKey(audioStorageKey);
 
   const mode = getStorageMode();
   if (mode === "local") {
-    const localPath = path.join(localUploadsDir(), path.basename(audioStorageKey));
+    const localPath = getLocalAudioPath(audioStorageKey);
     try {
       await fs.unlink(localPath);
-    } catch {
-      // Ignore missing local files during cleanup.
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
     return;
   }
@@ -179,6 +214,7 @@ export async function getAudioPlaybackUrl(
   recordingId: string,
   audioStorageKey: string
 ): Promise<string> {
+  assertAudioKey(audioStorageKey, recordingId);
   const mode = getStorageMode();
 
   if (mode === "local") {
@@ -201,11 +237,12 @@ export async function getAudioPlaybackUrl(
 export async function getAudioPathForTranscription(
   audioStorageKey: string
 ): Promise<TranscriptionFile> {
+  assertAudioKey(audioStorageKey);
   const mode = getStorageMode();
 
   if (mode === "local") {
     return {
-      filePath: path.join(localUploadsDir(), path.basename(audioStorageKey)),
+      filePath: getLocalAudioPath(audioStorageKey),
       cleanup: async () => {
         // Local mode does not create temporary files.
       },

@@ -19,7 +19,16 @@ CREATE TABLE IF NOT EXISTS recordings (
   report JSONB,
   error_message TEXT,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-  updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT recordings_audio_owner_namespace CHECK (
+    audio_storage_key IS NULL OR (
+      user_id IS NOT NULL AND external_id IS NOT NULL
+      AND external_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      AND audio_storage_key ~ (
+        '^recordings/' || user_id::text || '/' || external_id || '/' || external_id || '[.][a-z0-9]{1,10}$'
+      )
+    )
+  )
 );
 
 -- 2. Report Templates Table

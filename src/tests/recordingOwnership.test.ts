@@ -24,7 +24,7 @@ function row(id: string, owner: string) {
   return {
     external_id: id, user_id: owner, title: "Fictional admin note", date,
     transcript: "Fictional scheduling reminder", status: "transcribed",
-    audio_storage_key: "recordings/" + id + "/" + id + ".wav",
+    audio_storage_key: "recordings/" + owner + "/" + id + "/" + id + ".wav",
     audio_file_name: id + ".wav", audio_mime_type: "audio/wav",
     created_at: date, updated_at: date,
   };
@@ -58,8 +58,9 @@ test("recording access authenticates caller and isolates two synthetic users", a
     process.chdir(cwd);
     fs.rmSync(tmp, { recursive: true, force: true });
   });
-  fs.mkdirSync("data/uploads", { recursive: true });
-  fs.writeFileSync("data/uploads/" + ra + ".wav", "synthetic-audio-fixture");
+  const ownerFile = path.join("data", "uploads", a, ra, ra + ".wav");
+  fs.mkdirSync(path.dirname(ownerFile), { recursive: true });
+  fs.writeFileSync(ownerFile, "synthetic-audio-fixture");
 
   // Transport mock only: the real Supabase SDK and route authentication/queries run.
   // No real requests may escape this test.
@@ -162,7 +163,40 @@ test("recording access authenticates caller and isolates two synthetic users", a
     assert.equal((await audio(request("actor-a"), context(ra))).status, 404);
     assert.equal((await DELETE(request("actor-a", "DELETE"), context(ra))).status, 409);
     rows[0].audio_storage_key = key;
-    assert.equal(fs.existsSync("data/uploads/" + ra + ".wav"), true);
+    assert.equal(fs.existsSync(ownerFile), true);
+  });
+
+  await t.test("reused orphan record ID never grants access to the former owner's audio", async () => {
+    const original = rows[0];
+    // Model an orphaned audio file after old metadata deletion: the new foreign row
+    // legally owns the same external_id but cannot claim the former owner's object.
+    rows[0] = { ...original, user_id: b };
+    try {
+      assert.equal((await detail(request("actor-b"), context(ra))).status, 200);
+      assert.equal((await audio(request("actor-b"), context(ra))).status, 404);
+      assert.equal((await DELETE(request("actor-b", "DELETE"), context(ra))).status, 409);
+      assert.equal(fs.existsSync(ownerFile), true);
+      rows[0].audio_storage_key = "recordings/" + ra + "/" + ra + ".wav";
+      assert.equal((await audio(request("actor-b"), context(ra))).status, 404);
+      assert.equal((await DELETE(request("actor-b", "DELETE"), context(ra))).status, 409);
+    } finally {
+      rows[0] = original;
+    }
+  });
+
+  await t.test("new uploaded audio creates owner-scoped keys and local files", async () => {
+    const form = new FormData();
+    form.set("title", "Fictional audio upload");
+    form.set("audio", new File([Buffer.from("synthetic fixture bytes")], "fiction.wav", { type: "audio/wav" }));
+    const response = await create(request("actor-a", "POST", form));
+    assert.equal(response.status, 201);
+    const item = await response.json();
+    assert.equal(item.audioStorageKey, "recordings/" + a + "/" + item.id + "/" + item.id + ".wav");
+    const file = path.join("data", "uploads", a, item.id, item.id + ".wav");
+    assert.equal(fs.readFileSync(file, "utf8"), "synthetic fixture bytes");
+    assert.equal((await audio(request("actor-b"), context(item.id))).status, 404);
+    assert.equal((await DELETE(request("actor-a", "DELETE"), context(item.id))).status, 200);
+    assert.equal(fs.existsSync(file), false);
   });
 
   await t.test("unfinished chat, events and provider routes deny access before any provider calls", async () => {
