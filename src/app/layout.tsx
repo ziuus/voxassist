@@ -3,8 +3,8 @@ import { ServiceWorkerPrivacyReset } from "@/components/ServiceWorkerPrivacyRese
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "VoxAssist — Early access",
-  description: "Help shape a voice-to-notes research prototype for routine clinic administration. Invite-only early access.",
+  title: "VoxAssist — Voice to structured notes",
+  description: "Voice to structured notes for clinic staff. In early development, with invite-only early access.",
   icons: { icon: "/favicon.svg" },
 };
 
