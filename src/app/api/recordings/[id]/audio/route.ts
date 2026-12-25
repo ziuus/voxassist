@@ -33,7 +33,7 @@ async function handleGET(
         status: 200,
         headers: {
           "Content-Type": contentType,
-          "Cache-Control": "private, max-age=60",
+          "Cache-Control": "no-store",
         },
       });
     } catch {

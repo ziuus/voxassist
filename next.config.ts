@@ -1,11 +1,21 @@
 import type { NextConfig } from "next";
 import path from "node:path";
-import withPWA from "next-pwa";
 
 const appRoot = __dirname;
 
 const nextConfig: NextConfig = {
   outputFileTracingRoot: appRoot,
+  // Offline/private-data caching is deliberately retired. The hand-written sw.js
+  // only migrates existing clients; never generate/register a Workbox worker here.
+  async headers() {
+    return [
+      "/", "/api/:path*", "/dashboard/:path*", "/recordings/:path*",
+      "/settings/:path*", "/chat/:path*", "/login/:path*", "/sw.js",
+    ].map((source) => ({
+      source,
+      headers: [{ key: "Cache-Control", value: "no-store, max-age=0" }],
+    }));
+  },
   images: {
     remotePatterns: [
       {
@@ -42,9 +52,4 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default withPWA({
-  dest: "public",
-  disable: process.env.NODE_ENV === "development",
-  register: true,
-  skipWaiting: true,
-})(nextConfig);
+export default nextConfig;
