@@ -1,5 +1,6 @@
 import { withRecordingAccess } from "@/lib/recordingAccess";
 import fs from "fs/promises";
+import { canonicalAudioMime, MAX_AUDIO_UPLOAD_BYTES } from "@/lib/audioUpload";
 import { NextRequest, NextResponse } from "next/server";
 import { getRecordingById } from "@/lib/storage";
 import { getAudioPlaybackUrl, getAudioStorageModeForDebug, getLocalAudioPath, isRecordingAudioKey } from "@/lib/audioStorage";
@@ -26,14 +27,22 @@ async function handleGET(
     const localPath = getLocalAudioPath(audioStorageKey);
 
     try {
+      const stat = await fs.stat(localPath);
+      if (!stat.isFile() || stat.size > MAX_AUDIO_UPLOAD_BYTES) {
+        return NextResponse.json({ error: "Audio is not available within the supported size limit" }, { status: 413 });
+      }
       const audioBuffer = await fs.readFile(localPath);
-      const contentType = recording.audioMimeType ?? "audio/webm";
+      const contentType = canonicalAudioMime(audioStorageKey);
+      if (!contentType || audioBuffer.length > MAX_AUDIO_UPLOAD_BYTES) {
+        return NextResponse.json({ error: "Unsupported audio file" }, { status: 415 });
+      }
 
       return new NextResponse(audioBuffer, {
         status: 200,
         headers: {
           "Content-Type": contentType,
           "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
         },
       });
     } catch {

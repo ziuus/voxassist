@@ -4,6 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { NextRequest } from "next/server";
+import { syntheticWav } from "./audioFixture";
+import { MAX_AUDIO_UPLOAD_BYTES, MAX_RECORDING_REQUEST_BYTES } from "../lib/audioUpload";
 import { GET as list, POST as create } from "../app/api/recordings/route";
 import { GET as detail, PATCH, DELETE } from "../app/api/recordings/[id]/route";
 import { GET as audio } from "../app/api/recordings/[id]/audio/route";
@@ -54,6 +56,8 @@ test("recording access authenticates caller and isolates two synthetic users", a
   let authCalls = 0;
   let restCalls = 0;
   let returnForeignRow = false;
+  let insertErrorCode: string | undefined;
+  let lastInsert: ReturnType<typeof row> | undefined;
   t.after(() => {
     process.chdir(cwd);
     fs.rmSync(tmp, { recursive: true, force: true });
@@ -86,6 +90,8 @@ test("recording access authenticates caller and isolates two synthetic users", a
       mutations++;
       const payload = JSON.parse(String(init?.body));
       assert.equal(payload.user_id, owner, "create must use verified actor owner");
+      lastInsert = payload;
+      if (insertErrorCode) return json({ code: insertErrorCode, message: "synthetic rejection", details: null, hint: null }, 409);
       rows.push(payload);
       return new Response(null, { status: 201 });
     }
@@ -149,6 +155,9 @@ test("recording access authenticates caller and isolates two synthetic users", a
     const form = new FormData();
     form.set("title", "Fictional new note");
     form.set("userId", b);
+    form.set("transcript", "Fictional note");
+    assert.equal((await create(request("actor-a", "POST", form))).status, 400);
+    form.delete("userId");
     const result = await create(request("actor-a", "POST", form));
     assert.equal(result.status, 201);
     const created = await result.json();
@@ -187,16 +196,62 @@ test("recording access authenticates caller and isolates two synthetic users", a
   await t.test("new uploaded audio creates owner-scoped keys and local files", async () => {
     const form = new FormData();
     form.set("title", "Fictional audio upload");
-    form.set("audio", new File([Buffer.from("synthetic fixture bytes")], "fiction.wav", { type: "audio/wav" }));
+    form.set("audio", new File([new Uint8Array(syntheticWav())], "../../untrusted.html", { type: "audio/wav" }));
     const response = await create(request("actor-a", "POST", form));
     assert.equal(response.status, 201);
     const item = await response.json();
     assert.equal(item.audioStorageKey, "recordings/" + a + "/" + item.id + "/" + item.id + ".wav");
     const file = path.join("data", "uploads", a, item.id, item.id + ".wav");
-    assert.equal(fs.readFileSync(file, "utf8"), "synthetic fixture bytes");
+    assert.deepEqual(fs.readFileSync(file), syntheticWav());
+    assert.equal(item.audioMimeType, "audio/wav");
+    const playback = await audio(request("actor-a"), context(item.id));
+    assert.equal(playback.headers.get("Content-Type"), "audio/wav");
+    assert.equal(playback.headers.get("X-Content-Type-Options"), "nosniff");
     assert.equal((await audio(request("actor-b"), context(item.id))).status, 404);
     assert.equal((await DELETE(request("actor-a", "DELETE"), context(item.id))).status, 200);
     assert.equal(fs.existsSync(file), false);
+  });
+
+  await t.test("unsafe upload type, mismatched signature and excessive size reject before mutation", async () => {
+    const before = mutations;
+    const submit = (file: File) => {
+      const form = new FormData();
+      form.set("title", "Synthetic invalid upload");
+      form.set("audio", file);
+      return create(request("actor-a", "POST", form));
+    };
+    const oversizedHeader = new NextRequest("http://localhost/api/recordings", {
+      method: "POST", headers: { authorization: "Bearer actor-a", "content-type": "multipart/form-data; boundary=x", "content-length": String(MAX_RECORDING_REQUEST_BYTES + 1) }, body: "x",
+    });
+    assert.equal((await create(oversizedHeader)).status, 413);
+    assert.equal(oversizedHeader.bodyUsed, false);
+    assert.equal((await submit(new File(["<html>fictional</html>"], "anything.html", { type: "text/html" }))).status, 415);
+    assert.equal((await submit(new File(["<html>fictional</html>"], "fake.wav", { type: "audio/wav" }))).status, 415);
+    assert.equal((await submit(new File([new Uint8Array(MAX_AUDIO_UPLOAD_BYTES + 1)], "oversized.wav", { type: "audio/wav" }))).status, 413);
+    const invalid = new FormData();
+    invalid.append("title", "duplicate");
+    invalid.append("title", "second");
+    invalid.set("transcript", "Fictional");
+    assert.equal((await create(request("actor-a", "POST", invalid))).status, 400);
+    assert.equal(mutations, before);
+  });
+
+  await t.test("only definitely rejected new local blobs roll back; ambiguous failure preserves file", async () => {
+    const form = new FormData();
+    form.set("title", "Fictional rejected note");
+    form.set("audio", new File([new Uint8Array(syntheticWav())], "fake.wav", { type: "audio/wav" }));
+    insertErrorCode = "23505";
+    assert.equal((await create(request("actor-a", "POST", form))).status, 503);
+    assert.ok(lastInsert);
+    const failed = path.join("data", "uploads", a, lastInsert.external_id, lastInsert.audio_file_name);
+    assert.equal(fs.existsSync(failed), false);
+    assert.equal(fs.existsSync(ownerFile), true);
+    insertErrorCode = "PGRST000";
+    assert.equal((await create(request("actor-a", "POST", form))).status, 503);
+    assert.ok(lastInsert);
+    const uncertain = path.join("data", "uploads", a, lastInsert.external_id, lastInsert.audio_file_name);
+    assert.equal(fs.existsSync(uncertain), true);
+    insertErrorCode = undefined;
   });
 
   await t.test("unfinished chat, events and provider routes deny access before any provider calls", async () => {

@@ -2,7 +2,7 @@ import { Recording } from "./types";
 import { requireRecordingActor } from "./recordingAccess";
 import { getRuntimeConfig } from "./env";
 import * as local from "./localStorage";
-import { StorageUnavailableError } from "./storageSafety";
+import { StorageUnavailableError, RecordingInsertRejectedError } from "./storageSafety";
 
 function useLocal(): boolean {
   return getRuntimeConfig().demoMode;
@@ -111,7 +111,14 @@ export async function saveRecording(recording: Recording, create = false): Promi
 
   if (create) {
     const { error } = await supabase.from("recordings").insert(payload);
-    if (error) throw new StorageUnavailableError();
+    if (error) {
+      // Restrict compensation to explicit PostgreSQL data/constraint/permission failures.
+      // Transport, gateway, timeout and unknown outcomes cannot prove no commit.
+      if (/^(22|23)[0-9A-Z]{3}$/.test(error.code) || error.code === "42501") {
+        throw new RecordingInsertRejectedError();
+      }
+      throw new StorageUnavailableError();
+    }
   } else {
     const { data, error } = await supabase.from("recordings").update(payload)
       .eq("external_id", recording.id).eq("user_id", owner).select("external_id");

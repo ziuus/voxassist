@@ -35,13 +35,21 @@ Offline/PWA caching is intentionally disabled. The previous generated Workbox wo
 
 Already-offline clients using the old worker cannot be remotely purged while disconnected. Reconnect and reload (or manually clear site data/unregister the old worker) before relying on the migration. This change does not prove prior browser HTTP caches, downloaded files, or already-open pages have been erased, and does not claim real browser behavior until a synthetic browser test is performed. Offline authenticated records or signed audio are deliberately not supported.
 
+## Recording upload limits
+
+The recording-create multipart endpoint checks a declared Content-Length before reading and caps streamed body bytes at 10 MiB + 128 KiB even with absent/incorrect length. The audio file cap is 10 MiB; metadata is limited to one supported field of each kind, bounded plain text, a 64 KiB transcript, and no caller-owned path/owner fields. A valid fictional transcript can be submitted without audio. The supported upload types are WAV (PCM/float/extensible container), MP3, Ogg Opus/Vorbis, FLAC, WebM with audio codec markers, and audio-only M4A/MP4. Both a recognized audio MIME (including common aliases) and conservative matching container/header signatures are required. Original names and reported MIME are not used to create storage paths; generated names use canonical extensions and content types. The UI limits file size and does not log transcripts. Local playback uses canonical audio content type, no-store and nosniff; S3 upload/signing parameters request canonical content type and no-store.
+
+These checks are **bounded format sanity checks**, not full media decoding, malware scanning, file safety certification, or proof that each input is accepted by any specific external API. Ingress/proxy request size, rate/time limits, hostile decoder isolation, and full codec validation still require independent verification. External provider processing remains disabled.
+
+Local files are created exclusively without overwriting. After an explicit PostgreSQL insert rejection (data/constraint/permission SQLSTATE), a best-effort rollback can remove only the newly created local blob whose device/inode still matches. Ambiguous network/DB results, changed files, and S3 objects are intentionally not automatically removed. S3 conditional create is requested, but actual S3-compatible behavior, ACLs and signed response headers have not been tested. This is **not** an atomic database/object transaction, complete deletion guarantee, or reconciliation system; uncertain files require reviewed cleanup.
+
 ## Development checks
 
 `pnpm test` runs the repository's unit/regression tests without external provider calls. Live integration tests are explicitly opt-in and may incur costs; they were not used to validate this prototype. Further work is required before any real-world release:
 
 - migrate the browser login to verified Supabase Auth, or implement an independently reviewed identity linkage;
 - verify ownership and authorization using an isolated test database with actual RLS policies and audit the signed audio lifecycle; implement secure event, queued-job, chat, report-template and provider-token authorization before enabling these features;
-- validate actual audio content and bound uploads, provider use and rate limits; preserve complete deletion guarantees and audit history; test object-store policy and signed URL access independently;
+- verify ingress request limits, time/rate limits, actual media decoding/isolated processing, provider constraints and malware checks; preserve complete deletion guarantees and audit history; implement reconciliation and test object-store policy and signed URL access independently;
 - independently verify the privacy migration worker and offline/browser HTTP behavior in a clean synthetic browser environment before considering any future offline functionality;
 - implement consent, audited data handling, retention/deletion, provider privacy controls, and independent security/compliance review.
 
